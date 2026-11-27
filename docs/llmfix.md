@@ -69,7 +69,7 @@ Sistem Barengan.id dirancang secara terukur untuk memenuhi seluruh standar tekni
 +---------------------------------------------------------------------------------------------------+
 |  FRONTPAGE (Customer Facing - Vite + React 19 SPA)                                                |
 |  - Framework: Vite + React 19 (Client-Side Rendering) + React Router DOM                          |
-|  - Styling: Tailwind CSS tema Modern Brutalism / Minimalis Siku Tajam (rounded-none) + Font Sora  |
+|  - Styling: Tailwind CSS v4 tema Clean Flat, Family-Friendly Rounded (Primary #023E8A) + Font Sora   |
 |  - Server State: TanStack React Query + Axios (apiClient)                                         |
 |  - Client State: Zustand (4 store terpisah: guest checkout, filter, admin UI, AI chat)            |
 |  - App Context: React Context (AuthContext untuk session Sanctum & CountdownContext server_time)  |
