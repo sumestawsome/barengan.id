@@ -1,0 +1,46 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Environment Variables
+.env
+.env.*
+!.env.example
+
+# Dependencies
+vendor/
+node_modules/
+/backend/vendor/
+/frontend/node_modules/
+
+# Laravel / Backend Storage & Caches
+*.key
+storage/*.key
+/backend/storage/*.key
+storage/app/private/*
+/backend/storage/app/private/*
+!storage/app/private/.gitkeep
+!/backend/storage/app/private/.gitkeep
+storage/app/public/products/*
+/backend/storage/app/public/products/*
+!storage/app/public/products/.gitkeep
+!/backend/storage/app/public/products/.gitkeep
+/backend/storage/logs/*.log
+!/backend/storage/logs/.gitkeep
+/backend/bootstrap/cache/*.php
+!/backend/bootstrap/cache/.gitignore
+/backend/public/storage
+/backend/public/hot
+/backend/.phpunit.result.cache
+
+# Vite / Frontend Build
+/frontend/dist/
+/frontend/dist-ssr/
+*.local
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
