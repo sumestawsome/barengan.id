@@ -14,10 +14,10 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             UserSeeder::class, // [LEADER]
-            // CategorySeeder::class,         // [BE-1]
-            // ProductPlanFaqSeeder::class,   // [BE-1]
-            // GroupOrderSeeder::class,       // [BE-2]
-            // WalletCredentialSeeder::class, // [BE-2]
+            CategorySeeder::class,          // [BE-1]
+            ProductPlanFaqSeeder::class,    // [BE-1]
+            // GroupOrderSeeder::class,        // [BE-2]
+            // WalletCredentialSeeder::class,  // [BE-2]
         ]);
     }
 }
