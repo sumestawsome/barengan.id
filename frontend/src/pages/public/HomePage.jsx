@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
+import PageContainer from '@/components/layout/PageContainer';
+import apiClient from '@/lib/apiClient';
 
 const THREE_STEPS = [
   {
@@ -62,9 +64,10 @@ export default function HomePage() {
 
     async function fetchFeatured() {
       try {
-        const res = await fetch('/api/v1/public/products?limit=6');
-        if (!res.ok) return;
-        const json = await res.json();
+        const res = await apiClient.get('/public/products', {
+          params: { limit: 6 },
+        });
+        const json = res?.data;
         const items = json?.data?.data || json?.data || json?.products;
         if (isMounted && Array.isArray(items) && items.length > 0) {
           setFeaturedProducts(items.slice(0, 6));
@@ -81,7 +84,7 @@ export default function HomePage() {
   }, []);
 
   return (
-    <div className="space-y-12 py-6">
+    <PageContainer className="space-y-12 py-6">
       <DynamicSeo
         title="Barengan.id — Patungan Langganan Digital Aman & Transparan"
         description="Patungan akun langganan digital premium dengan sistem reservasi slot, saldo dompet transparan, dan Credential Vault aman."
@@ -176,6 +179,6 @@ export default function HomePage() {
           ))}
         </div>
       </section>
-    </div>
+    </PageContainer>
   );
 }

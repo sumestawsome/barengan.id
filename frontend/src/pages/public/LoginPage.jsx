@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, Card, FormField, Input, PasswordInput } from '@/components/ui';
+import { Button, FormField, Input, PasswordInput } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 
 export default function LoginPage() {
@@ -41,7 +41,7 @@ export default function LoginPage() {
   };
 
   return (
-    <Card className="w-full max-w-md p-6">
+    <div className="w-full">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-slate-900">Masuk ke Barengan.id</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -88,6 +88,6 @@ export default function LoginPage() {
           Daftar sekarang
         </Link>
       </p>
-    </Card>
+    </div>
   );
 }

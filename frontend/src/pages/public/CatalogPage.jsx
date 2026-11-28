@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Button, Card, FormField, Input, Pagination } from '@/components/ui';
+import { Badge, Button, Card, FormField, Input, Pagination, Select } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
+import PageContainer from '@/components/layout/PageContainer';
+import apiClient from '@/lib/apiClient';
 import { useCatalogFilterStore } from '@/store/useCatalogFilterStore';
 
 const DEFAULT_CATEGORIES = [
@@ -11,6 +13,12 @@ const DEFAULT_CATEGORIES = [
   { slug: 'produktivitas', name: 'Produktivitas' },
   { slug: 'musik', name: 'Musik' },
   { slug: 'ai-tools', name: 'AI Tools' },
+];
+
+const ACCESS_TYPE_OPTIONS = [
+  { value: '', label: 'Semua Tipe Akses' },
+  { value: 'INVITE', label: 'INVITE (Undangan Email/Akun)' },
+  { value: 'SHARED_LOGIN', label: 'SHARED_LOGIN (Akun Bersama)' },
 ];
 
 const FALLBACK_PRODUCTS = [
@@ -75,6 +83,15 @@ export default function CatalogPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
 
+  const categoryOptions = useMemo(
+    () =>
+      categories.map((cat) => ({
+        value: cat.slug ?? '',
+        label: cat.name,
+      })),
+    [categories]
+  );
+
   useEffect(() => {
     setSearchDraft(search);
   }, [search]);
@@ -94,9 +111,8 @@ export default function CatalogPage() {
 
     async function fetchCategories() {
       try {
-        const res = await fetch('/api/v1/public/categories');
-        if (!res.ok) return;
-        const json = await res.json();
+        const res = await apiClient.get('/public/categories');
+        const json = res?.data;
         const list = json?.data || json?.categories;
         if (isMounted && Array.isArray(list) && list.length > 0) {
           setCategories([{ slug: '', name: 'Semua Kategori' }, ...list]);
@@ -118,15 +134,13 @@ export default function CatalogPage() {
     async function fetchProducts() {
       setIsLoading(true);
       try {
-        const params = new URLSearchParams();
-        if (search) params.set('search', search);
-        if (categorySlug) params.set('category', categorySlug);
-        if (accessType) params.set('access_type', accessType);
-        params.set('page', String(page));
+        const params = { page };
+        if (search) params.search = search;
+        if (categorySlug) params.category = categorySlug;
+        if (accessType) params.access_type = accessType;
 
-        const res = await fetch(`/api/v1/public/products?${params.toString()}`);
-        if (!res.ok) throw new Error('API unavailable');
-        const json = await res.json();
+        const res = await apiClient.get('/public/products', { params });
+        const json = res?.data;
 
         const items = json?.data?.data || json?.data || json?.products || [];
         const lastPage = json?.data?.last_page || json?.meta?.last_page || 1;
@@ -164,7 +178,7 @@ export default function CatalogPage() {
   };
 
   return (
-    <div className="space-y-6 py-6">
+    <PageContainer className="space-y-6 py-6">
       <DynamicSeo
         title="Katalog Paket Patungan — Barengan.id"
         description="Cari dan filter paket langganan digital berdasarkan kategori dan tipe akses INVITE atau SHARED_LOGIN."
@@ -194,31 +208,21 @@ export default function CatalogPage() {
           </FormField>
 
           <FormField label="Kategori" htmlFor="catalog-category">
-            <Input
-              as="select"
+            <Select
               id="catalog-category"
               value={categorySlug}
+              options={categoryOptions}
               onChange={(e) => setCategorySlug(e.target.value)}
-            >
-              {categories.map((cat) => (
-                <option key={cat.slug || 'all'} value={cat.slug}>
-                  {cat.name}
-                </option>
-              ))}
-            </Input>
+            />
           </FormField>
 
           <FormField label="Tipe Akses" htmlFor="catalog-access-type">
-            <Input
-              as="select"
+            <Select
               id="catalog-access-type"
               value={accessType}
+              options={ACCESS_TYPE_OPTIONS}
               onChange={(e) => setAccessType(e.target.value)}
-            >
-              <option value="">Semua Tipe Akses</option>
-              <option value="INVITE">INVITE (Undangan Email/Akun)</option>
-              <option value="SHARED_LOGIN">SHARED_LOGIN (Akun Bersama)</option>
-            </Input>
+            />
           </FormField>
         </div>
       </Card>
@@ -271,6 +275,6 @@ export default function CatalogPage() {
         totalPages={totalPages}
         onPageChange={(nextPage) => setPage(nextPage)}
       />
-    </div>
+    </PageContainer>
   );
 }

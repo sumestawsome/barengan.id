@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, Card, FormField, Input, PasswordInput } from '@/components/ui';
+import { Button, FormField, Input, PasswordInput } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import apiClient, { TOKEN_STORAGE_KEY } from '@/lib/apiClient';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const { register, login } = useAuth();
+  const { refreshMe } = useAuth();
 
   const [name, setName] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
@@ -36,19 +37,21 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
-      const payload = {
+      const response = await apiClient.post('/auth/register', {
         name,
         email,
         password,
-        password_confirmation: passwordConfirmation,
-        whatsapp,
-      };
+        phone: whatsapp,
+      });
 
-      const res = typeof register === 'function' ? await register(payload) : null;
-      const loggedUser =
-        res?.user || res?.role ? res : await login({ email, password });
+      const payload = response.data?.data || {};
+      const token = payload.token || response.data?.token;
+      if (token) {
+        localStorage.setItem(TOKEN_STORAGE_KEY, token);
+      }
 
-      handleRedirectAfterAuth(loggedUser);
+      const refreshedUser = await refreshMe();
+      handleRedirectAfterAuth(refreshedUser ?? payload.user ?? null);
     } catch (err) {
       setErrorMessage(
         err?.response?.data?.message ||
@@ -61,7 +64,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <Card className="w-full max-w-md p-6">
+    <div className="w-full">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-slate-900">Buat Akun Barengan.id</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -139,6 +142,6 @@ export default function RegisterPage() {
           Masuk di sini
         </Link>
       </p>
-    </Card>
+    </div>
   );
 }
