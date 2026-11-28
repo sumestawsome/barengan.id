@@ -12,18 +12,25 @@ class EnsureRole
 {
     /**
      * Handle an incoming request.
-     *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
      */
-    public function handle(Request $request, Closure $next, string $role): Response
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         $user = $request->user();
-        $userRole = $user?->role instanceof BackedEnum
-            ? $user->role->value
-            : $user?->role;
 
-        if (! $user || $userRole !== $role) {
-            return ApiResponse::error('Forbidden. Anda tidak memiliki akses ke resource ini.', 403);
+        if (! $user) {
+            return ApiResponse::error('Unauthenticated. Silakan login kembali.', 401);
+        }
+
+        $userRole = $user->role instanceof BackedEnum
+            ? (string) $user->role->value
+            : (string) $user->role;
+
+        if (! in_array($userRole, $roles, true)) {
+            return ApiResponse::error(
+                'Forbidden. Anda tidak memiliki hak akses untuk fitur ini.',
+                403,
+                ['code' => 'ROLE_FORBIDDEN']
+            );
         }
 
         return $next($request);
