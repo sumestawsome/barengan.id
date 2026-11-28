@@ -1,26 +1,23 @@
 import { create } from 'zustand';
 
-export const useAdminUIStore = create((set) => ({
-  sidebarCollapsed: false,
-  activeVerificationTab: 'payments',
-  groupStatusFilter: 'all',
+const useAdminUIStore = create((set) => ({
+  isSidebarExpanded: true,
+  selectedProductStatus: 'ALL',
+  keywordFilter: '',
+  isCategoryModalOpen: false,
+  selectedCategory: null,
 
-  setSidebarCollapsed: (collapsed) =>
-    set({ sidebarCollapsed: Boolean(collapsed) }),
-
-  toggleSidebar: () =>
-    set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
-
-  setActiveVerificationTab: (tab) =>
-    set({ activeVerificationTab: tab }),
-
-  setGroupStatusFilter: (status) =>
-    set({ groupStatusFilter: status }),
-
-  resetAdminUI: () =>
-    set({
-      sidebarCollapsed: false,
-      activeVerificationTab: 'payments',
-      groupStatusFilter: 'all',
-    }),
+  setSidebarExpanded: (isSidebarExpanded) => set({ isSidebarExpanded }),
+  toggleSidebarExpanded: () =>
+    set((state) => ({ isSidebarExpanded: !state.isSidebarExpanded })),
+  setSelectedProductStatus: (selectedProductStatus) =>
+    set({ selectedProductStatus }),
+  setKeywordFilter: (keywordFilter) => set({ keywordFilter }),
+  openCategoryModal: (category = null) =>
+    set({ isCategoryModalOpen: true, selectedCategory: category }),
+  closeCategoryModal: () =>
+    set({ isCategoryModalOpen: false, selectedCategory: null }),
 }));
+
+export { useAdminUIStore };
+export default useAdminUIStore;

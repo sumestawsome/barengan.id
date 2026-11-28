@@ -1,66 +1,15 @@
-export const ADMIN_MENU_ITEMS = [
-  {
-    key: 'dashboard',
-    label: 'Dashboard',
-    path: '/admin/dashboard',
-    icon: 'LayoutDashboard',
-  },
-  {
-    key: 'payment-verifications',
-    label: 'Verifikasi Bayar',
-    path: '/admin/verifikasi-bayar',
-    icon: 'CreditCard',
-    verificationTab: 'payments',
-  },
-  {
-    key: 'topup-verifications',
-    label: 'Verifikasi Top-Up',
-    path: '/admin/verifikasi-topup',
-    icon: 'Wallet',
-    verificationTab: 'topups',
-  },
-  {
-    key: 'groups-provisioning',
-    label: 'Grup & Provisioning',
-    path: '/admin/grup-provisioning',
-    icon: 'Users',
-  },
-  {
-    key: 'products',
-    label: 'Produk',
-    path: '/admin/produk',
-    icon: 'Package',
-  },
-  {
-    key: 'plans',
-    label: 'Paket',
-    path: '/admin/paket',
-    icon: 'Layers',
-  },
-  {
-    key: 'categories',
-    label: 'Kategori',
-    path: '/admin/kategori',
-    icon: 'FolderTree',
-  },
-  {
-    key: 'faq',
-    label: 'FAQ',
-    path: '/admin/faq',
-    icon: 'HelpCircle',
-  },
-  {
-    key: 'complaints',
-    label: 'Komplain',
-    path: '/admin/komplain',
-    icon: 'MessageSquareWarning',
-  },
-  {
-    key: 'audit-log',
-    label: 'Audit Log',
-    path: '/admin/audit-log',
-    icon: 'FileText',
-  },
+const adminMenu = [
+  { id: 'dashboard', label: 'Dashboard', to: '/admin/dashboard' },
+  { id: 'verifikasi-bayar', label: 'Verifikasi Bayar', to: '/admin/verifikasi-bayar' },
+  { id: 'verifikasi-topup', label: 'Verifikasi Top-Up', to: '/admin/verifikasi-topup' },
+  { id: 'grup-provisioning', label: 'Grup & Provisioning', to: '/admin/grup-provisioning' },
+  { id: 'products', label: 'Produk', to: '/admin/products' },
+  { id: 'paket', label: 'Paket', to: '/admin/paket' },
+  { id: 'categories', label: 'Kategori', to: '/admin/categories' },
+  { id: 'faq', label: 'FAQ', to: '/admin/faq' },
+  { id: 'komplain', label: 'Komplain', to: '/admin/komplain' },
+  { id: 'audit-log', label: 'Audit Log', to: '/admin/audit-log' },
 ];
 
-export default ADMIN_MENU_ITEMS;
+export { adminMenu };
+export default adminMenu;

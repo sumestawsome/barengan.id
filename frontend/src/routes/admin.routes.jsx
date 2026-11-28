@@ -1,92 +1,96 @@
 import React from 'react';
 import { Navigate, Route } from 'react-router-dom';
-import AdminRoute from '../components/auth/AdminRoute';
-import AdminLayout from '../layouts/AdminLayout';
+import AdminRoute from '../components/common/AdminRoute';
+import AdminLayout from '../components/layout/AdminLayout';
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
 import AdminCategoriesPage from '../pages/admin/AdminCategoriesPage';
 import AdminProductsPage from '../pages/admin/AdminProductsPage';
 import AdminProductFormPage from '../pages/admin/AdminProductFormPage';
 
-const PlaceholderAdminPage = ({ title }) => (
-  <div className="p-6">
-    <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-    <p className="mt-1 text-sm text-slate-500">
-      Halaman {title} siap dikembangkan pada modul terkait.
-    </p>
-  </div>
-);
+function AdminModulePlaceholder({ pageTitle }) {
+  return (
+    <section className="space-y-2">
+      <h1 className="text-xl font-semibold text-slate-900">{pageTitle}</h1>
+      <p className="text-sm text-slate-500">
+        Modul {pageTitle} akan dihubungkan pada tahap pengembangan berikutnya.
+      </p>
+    </section>
+  );
+}
 
-const withAdminShell = (element) => (
-  <AdminRoute>
-    <AdminLayout>{element}</AdminLayout>
-  </AdminRoute>
-);
+function wrapAdminPage(component) {
+  return (
+    <AdminRoute>
+      <AdminLayout>{component}</AdminLayout>
+    </AdminRoute>
+  );
+}
 
 export const adminRoutes = [
   <Route
-    key="admin-index"
+    key="route-admin-root"
     path="/admin"
     element={<Navigate to="/admin/dashboard" replace />}
   />,
   <Route
-    key="admin-dashboard"
+    key="route-admin-dashboard"
     path="/admin/dashboard"
-    element={withAdminShell(<AdminDashboardPage />)}
+    element={wrapAdminPage(<AdminDashboardPage />)}
   />,
   <Route
-    key="admin-verifikasi-bayar"
+    key="route-admin-categories"
+    path="/admin/categories"
+    element={wrapAdminPage(<AdminCategoriesPage />)}
+  />,
+  <Route
+    key="route-admin-products"
+    path="/admin/products"
+    element={wrapAdminPage(<AdminProductsPage />)}
+  />,
+  <Route
+    key="route-admin-products-new"
+    path="/admin/products/new"
+    element={wrapAdminPage(<AdminProductFormPage />)}
+  />,
+  <Route
+    key="route-admin-products-edit"
+    path="/admin/products/:id/edit"
+    element={wrapAdminPage(<AdminProductFormPage />)}
+  />,
+  <Route
+    key="route-admin-verifikasi-bayar"
     path="/admin/verifikasi-bayar"
-    element={withAdminShell(<PlaceholderAdminPage title="Verifikasi Bayar" />)}
+    element={wrapAdminPage(<AdminModulePlaceholder pageTitle="Verifikasi Bayar" />)}
   />,
   <Route
-    key="admin-verifikasi-topup"
+    key="route-admin-verifikasi-topup"
     path="/admin/verifikasi-topup"
-    element={withAdminShell(<PlaceholderAdminPage title="Verifikasi Top-Up" />)}
+    element={wrapAdminPage(<AdminModulePlaceholder pageTitle="Verifikasi Top-Up" />)}
   />,
   <Route
-    key="admin-grup-provisioning"
+    key="route-admin-grup-provisioning"
     path="/admin/grup-provisioning"
-    element={withAdminShell(<PlaceholderAdminPage title="Grup & Provisioning" />)}
+    element={wrapAdminPage(<AdminModulePlaceholder pageTitle="Grup & Provisioning" />)}
   />,
   <Route
-    key="admin-produk"
-    path="/admin/produk"
-    element={withAdminShell(<AdminProductsPage />)}
-  />,
-  <Route
-    key="admin-produk-baru"
-    path="/admin/produk/baru"
-    element={withAdminShell(<AdminProductFormPage />)}
-  />,
-  <Route
-    key="admin-produk-edit"
-    path="/admin/produk/:id/edit"
-    element={withAdminShell(<AdminProductFormPage />)}
-  />,
-  <Route
-    key="admin-paket"
+    key="route-admin-paket"
     path="/admin/paket"
-    element={withAdminShell(<PlaceholderAdminPage title="Paket" />)}
+    element={wrapAdminPage(<AdminModulePlaceholder pageTitle="Paket" />)}
   />,
   <Route
-    key="admin-kategori"
-    path="/admin/kategori"
-    element={withAdminShell(<AdminCategoriesPage />)}
-  />,
-  <Route
-    key="admin-faq"
+    key="route-admin-faq"
     path="/admin/faq"
-    element={withAdminShell(<PlaceholderAdminPage title="FAQ" />)}
+    element={wrapAdminPage(<AdminModulePlaceholder pageTitle="FAQ" />)}
   />,
   <Route
-    key="admin-komplain"
+    key="route-admin-komplain"
     path="/admin/komplain"
-    element={withAdminShell(<PlaceholderAdminPage title="Komplain" />)}
+    element={wrapAdminPage(<AdminModulePlaceholder pageTitle="Komplain" />)}
   />,
   <Route
-    key="admin-audit-log"
+    key="route-admin-audit-log"
     path="/admin/audit-log"
-    element={withAdminShell(<PlaceholderAdminPage title="Audit Log" />)}
+    element={wrapAdminPage(<AdminModulePlaceholder pageTitle="Audit Log" />)}
   />,
 ];
 
