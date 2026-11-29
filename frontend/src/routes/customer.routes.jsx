@@ -4,6 +4,7 @@ import { ProtectedPlaceholderPage } from '@/pages/placeholders/BasePlaceholders'
 import HomePage from '@/pages/public/HomePage';
 import CatalogPage from '@/pages/public/CatalogPage';
 import ProductDetailPage from '@/pages/public/ProductDetailPage';
+import CheckoutPage from '@/pages/customer/CheckoutPage';
 import LoginPage from '@/pages/public/LoginPage';
 import RegisterPage from '@/pages/public/RegisterPage';
 
@@ -19,7 +20,7 @@ export const customerRoutes = [
         path: 'checkout',
         element: (
           <ProtectedRoute>
-            <ProtectedPlaceholderPage title="Checkout & Reservasi Slot" />
+            <CheckoutPage />
           </ProtectedRoute>
         ),
       },
