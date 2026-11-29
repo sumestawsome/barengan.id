@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import AiProductGeneratorPanel from '../../components/ai/AiProductGeneratorPanel';
 import Button from '../../components/ui/Button';
@@ -8,17 +8,30 @@ import FormField from '../../components/ui/FormField';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';
 import Textarea from '../../components/ui/Textarea';
-
-const PRODUCT_CATEGORY_CHOICES = [
-  { value: '', label: 'Pilih Kategori' },
-  { value: '1', label: 'Streaming' },
-  { value: '2', label: 'Productivity' },
-];
+import {
+  useAdminCategories,
+  useAdminProducts,
+  useCreateAdminProduct,
+  useUpdateAdminProduct,
+} from '../../features/admin-master/hooks';
 
 export default function AdminProductFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const isEditing = Boolean(id);
+
+  const { data: categories = [] } = useAdminCategories();
+  const { data: products = [] } = useAdminProducts();
+  const createProduct = useCreateAdminProduct();
+  const updateProduct = useUpdateAdminProduct();
+
+  const categoryChoices = useMemo(() => {
+    const dynamicOptions = categories.map((cat) => ({
+      value: String(cat.id),
+      label: cat.name,
+    }));
+    return [{ value: '', label: 'Pilih Kategori' }, ...dynamicOptions];
+  }, [categories]);
 
   const [productForm, setProductForm] = useState({
     category_id: '',
@@ -31,6 +44,25 @@ export default function AdminProductFormPage() {
     meta_description: '',
     thumbnail: null,
   });
+
+  useEffect(() => {
+    if (!isEditing || !products.length) return;
+    const found = products.find((item) => String(item.id) === String(id));
+    if (!found) return;
+
+    setProductForm((prev) => ({
+      ...prev,
+      category_id: String(found.category_id ?? found.category?.id ?? ''),
+      name: found.name ?? '',
+      slug: found.slug ?? '',
+      short_description: found.short_description ?? '',
+      description: found.description ?? '',
+      usage_guide: found.usage_guide ?? '',
+      meta_title: found.meta_title ?? '',
+      meta_description: found.meta_description ?? '',
+      thumbnail: null,
+    }));
+  }, [isEditing, id, products]);
 
   // Hanya mengisi field produk; tidak menyentuh price, capacity, maupun access_type
   const handleApplyDraft = (draftPayload) => {
@@ -50,10 +82,23 @@ export default function AdminProductFormPage() {
     }));
   };
 
-  const handleFormSubmit = (event) => {
+  const handleFormSubmit = async (event) => {
     event.preventDefault();
+    const payload = {
+      ...productForm,
+      category_id: productForm.category_id ? Number(productForm.category_id) : null,
+    };
+
+    if (isEditing) {
+      await updateProduct.mutateAsync({ id, payload });
+    } else {
+      await createProduct.mutateAsync(payload);
+    }
+
     navigate('/admin/products');
   };
+
+  const isSaving = createProduct.isPending || updateProduct.isPending;
 
   return (
     <div className="space-y-6">
@@ -81,7 +126,7 @@ export default function AdminProductFormPage() {
                       category_id: event.target.value,
                     })
                   }
-                  options={PRODUCT_CATEGORY_CHOICES}
+                  options={categoryChoices}
                 />
               </FormField>
 
@@ -191,7 +236,9 @@ export default function AdminProductFormPage() {
               >
                 Batal
               </Button>
-              <Button type="submit">Simpan Produk</Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? 'Menyimpan...' : 'Simpan Produk'}
+              </Button>
             </div>
           </form>
         </CardBody>
