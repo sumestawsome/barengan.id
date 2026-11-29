@@ -95,6 +95,27 @@ class GroupLifecycleService
     return $group->refresh();
 }
 
+    public function evaluateClosingGroup(Group $group): Group
+    {
+        $group->refresh();
+
+        if ($group->status !== GroupStatus::CLOSING) {
+            return $group;
+        }
+
+        $validCount = $group->orders()
+            ->whereIn('status', [OrderStatus::PAID, OrderStatus::PENDING_VERIFICATION])
+            ->count();
+
+        if ($validCount < $group->capacity_snapshot) {
+            $group->update([
+                'status' => GroupStatus::EXPIRED,
+            ]);
+        }
+
+        return $group->refresh();
+}
+
     private function generateGroupCode(Plan $plan): string
     {
         $prefix = strtoupper(Str::slug(Str::limit($plan->product->name ?? 'GRP', 3, ''), ''));
