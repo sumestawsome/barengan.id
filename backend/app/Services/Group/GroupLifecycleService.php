@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Services\Group;
+
+use App\Enums\GroupStatus;
+use App\Enums\OrderStatus;
+use App\Models\Group;
+use App\Models\Plan;
+use App\Models\User;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+
+class GroupLifecycleService
+{
+    /**
+     * Membuat grup baru berstatus DRAFT secara langsung tanpa approval admin.
+     * Menangkap pelanggaran unique constraint draft_key dan melempar 409 Conflict.
+     */
+    public function requestNewGroup(User $user, Plan $plan): Group
+    {
+        if (!$plan->is_active || !$plan->product || $plan->product->publish_status->value !== 'PUBLISHED') {
+            abort(422, 'Paket layanan tidak aktif atau belum dipublikasikan.');
+        }
+
+        try {
+            return Group::create([
+                'code' => $this->generateGroupCode($plan),
+                'plan_id' => $plan->id,
+                'creator_user_id' => $user->id,
+                'status' => GroupStatus::DRAFT,
+                'price_snapshot' => $plan->price_per_slot,
+                'capacity_snapshot' => $plan->capacity,
+                'duration_days_snapshot' => $plan->duration_days,
+                'access_type_snapshot' => $plan->access_type,
+            ]);
+        } catch (QueryException $e) {
+            // MySQL error code 1062: Duplicate entry (melanggar unique draft_key)
+            if (($e->errorInfo[1] ?? null) === 1062) {
+                throw new ConflictHttpException('Anda sudah memiliki pengajuan grup DRAFT aktif untuk paket ini.');
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Dipanggil saat order peserta #1 terverifikasi lunas (PAID).
+     * Mengubah status DRAFT -> OPEN dan memulai hitung mundur expires_at.
+     */
+    public function activateDraftToOpen(Group $group): Group
+    {
+        if ($group->status !== GroupStatus::DRAFT) {
+            return $group;
+        }
+
+        $now = now()->utc();
+        $openHours = $group->plan?->open_duration_hours ?? 72;
+
+        $group->update([
+            'status' => GroupStatus::OPEN,
+            'opened_at' => $now,
+            'expires_at' => $now->copy()->addHours($openHours),
+        ]);
+
+        return $group->refresh();
+    }
+
+    /**
+     * Mengecek apakah jumlah order PAID telah memenuhi kapasitas grup.
+     * Jika penuh, memindahkan grup ke WAITING_CREDENTIALS dan memulai SLA 48 jam.
+     */
+    public function checkAndMarkFull(Group $group): Group
+    {
+        $paidCount = $group->orders()
+            ->where('status', OrderStatus::PAID)
+            ->count();
+
+        if ($paidCount >= $group->capacity_snapshot && in_array($group->status, [GroupStatus::OPEN, GroupStatus::CLOSING])) {
+            $now = now()->utc();
+            $slaHours = (int) config('barengan.credential_sla_hours', 48);
+
+            $group->update([
+                'status' => GroupStatus::WAITING_CREDENTIALS,
+                'full_at' => $now,
+                'credential_due_at' => $now->copy()->addHours($slaHours),
+            ]);
+        }
+
+        return $group->refresh();
+    }
+
+    private function generateGroupCode(Plan $plan): string
+    {
+        $prefix = strtoupper(Str::slug(Str::limit($plan->product->name ?? 'GRP', 3, ''), ''));
+        $prefix = str_pad($prefix, 3, 'X');
+
+        return sprintf('GRP-%s-%s', $prefix, strtoupper(Str::random(5)));
+    }
+}
