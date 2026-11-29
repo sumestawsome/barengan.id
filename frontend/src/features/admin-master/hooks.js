@@ -1,4 +1,5 @@
 ﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import {
   fetchDashboardSummary,
   fetchAdminCategories,
@@ -30,12 +31,10 @@ export const adminMasterKeys = {
 };
 
 function notifyToast(type, message) {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent('admin:toast', {
-        detail: { type, message },
-      })
-    );
+  if (type === 'error') {
+    toast.error(message);
+  } else {
+    toast.success(message);
   }
 }
 
@@ -180,7 +179,7 @@ export function useDeleteAdminProduct() {
   });
 }
 
-// --- Plans (Paket Langganan) ---
+// --- Plans ---
 export function useAdminPlans(params = {}, options = {}) {
   return useQuery({
     queryKey: adminMasterKeys.plans(params),

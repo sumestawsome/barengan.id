@@ -1,4 +1,10 @@
 ﻿import { useMemo, useState } from 'react';
+import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import Card, { CardBody } from '@/components/ui/Card';
+import FormField from '@/components/ui/FormField';
+import Input from '@/components/ui/Input';
+import Select from '@/components/ui/Select';
 import {
   useAdminPlans,
   useAdminProducts,
@@ -17,6 +23,11 @@ const EMPTY_FORM = {
   access_type: 'INVITE',
   is_active: true,
 };
+
+const ACCESS_TYPE_OPTIONS = [
+  { value: 'INVITE', label: 'INVITE' },
+  { value: 'SHARED_LOGIN', label: 'SHARED_LOGIN' },
+];
 
 function formatRupiah(value) {
   const num = Number(value || 0);
@@ -39,6 +50,17 @@ export default function AdminPlansPage() {
   const [editingId, setEditingId] = useState(null);
   const [selectedProductFilter, setSelectedProductFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const productOptions = useMemo(() => {
+    return products.map((product) => ({
+      value: String(product.id),
+      label: product.name || product.title || `Produk #${product.id}`,
+    }));
+  }, [products]);
+
+  const filterProductOptions = useMemo(() => {
+    return [{ value: 'ALL', label: 'Semua Produk' }, ...productOptions];
+  }, [productOptions]);
 
   const productMap = useMemo(() => {
     const map = {};
@@ -150,10 +172,10 @@ export default function AdminPlansPage() {
   const isSubmitting = createPlan.isPending || updatePlan.isPending;
 
   return (
-    <div className="space-y-6 p-4 md:p-6">
+    <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">
+          <h1 className="text-2xl font-bold text-slate-900">
             Manajemen Paket Langganan (Plans)
           </h1>
           <p className="text-sm text-slate-500">
@@ -161,272 +183,234 @@ export default function AdminPlansPage() {
           </p>
         </div>
         {editingId && (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            className="shadow-none"
             onClick={resetForm}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             Batal Edit
-          </button>
+          </Button>
         )}
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs md:grid-cols-2 lg:grid-cols-4"
-      >
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
-            Produk *
-          </label>
-          <select
-            name="product_id"
-            value={form.product_id}
-            onChange={handleChange}
-            required
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
+      <Card className="shadow-none">
+        <CardBody>
+          <form
+            onSubmit={handleSubmit}
+            className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4"
           >
-            <option value="">-- Pilih Produk --</option>
-            {products.map((product) => (
-              <option key={product.id} value={String(product.id)}>
-                {product.name || product.title || `Produk #${product.id}`}
-              </option>
-            ))}
-          </select>
-        </div>
+            <FormField label="Produk">
+              <Select
+                name="product_id"
+                value={form.product_id}
+                onChange={handleChange}
+                options={[{ value: '', label: '-- Pilih Produk --' }, ...productOptions]}
+              />
+            </FormField>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
-            Nama Paket *
-          </label>
-          <input
-            type="text"
-            name="name"
-            value={form.name}
-            onChange={handleChange}
-            placeholder="Contoh: Paket 1 Bulan Sharing"
-            required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
-          />
-        </div>
+            <FormField label="Nama Paket">
+              <Input
+                type="text"
+                name="name"
+                value={form.name}
+                onChange={handleChange}
+                placeholder="Contoh: Paket 1 Bulan Sharing"
+              />
+            </FormField>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
-            Durasi (Hari) *
-          </label>
-          <input
-            type="number"
-            name="duration_days"
-            min={1}
-            value={form.duration_days}
-            onChange={handleChange}
-            required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
-          />
-        </div>
+            <FormField label="Durasi (Hari)">
+              <Input
+                type="number"
+                name="duration_days"
+                min={1}
+                value={form.duration_days}
+                onChange={handleChange}
+              />
+            </FormField>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
-            Kapasitas Slot *
-          </label>
-          <input
-            type="number"
-            name="capacity"
-            min={1}
-            value={form.capacity}
-            onChange={handleChange}
-            required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
-          />
-        </div>
+            <FormField label="Kapasitas Slot">
+              <Input
+                type="number"
+                name="capacity"
+                min={1}
+                value={form.capacity}
+                onChange={handleChange}
+              />
+            </FormField>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
-            Harga per Slot (Rp) *
-          </label>
-          <input
-            type="number"
-            name="price_per_slot"
-            min={0}
-            value={form.price_per_slot}
-            onChange={handleChange}
-            required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
-          />
-        </div>
+            <FormField label="Harga per Slot (Rp)">
+              <Input
+                type="number"
+                name="price_per_slot"
+                min={0}
+                value={form.price_per_slot}
+                onChange={handleChange}
+              />
+            </FormField>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
-            Durasi Buka Grup (Jam) *
-          </label>
-          <input
-            type="number"
-            name="open_duration_hours"
-            min={1}
-            value={form.open_duration_hours}
-            onChange={handleChange}
-            required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
-          />
-        </div>
+            <FormField label="Durasi Buka Grup (Jam)">
+              <Input
+                type="number"
+                name="open_duration_hours"
+                min={1}
+                value={form.open_duration_hours}
+                onChange={handleChange}
+              />
+            </FormField>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
-            Tipe Akses *
-          </label>
-          <select
-            name="access_type"
-            value={form.access_type}
-            onChange={handleChange}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
-          >
-            <option value="INVITE">INVITE</option>
-            <option value="SHARED_LOGIN">SHARED_LOGIN</option>
-          </select>
-        </div>
+            <FormField label="Tipe Akses">
+              <Select
+                name="access_type"
+                value={form.access_type}
+                onChange={handleChange}
+                options={ACCESS_TYPE_OPTIONS}
+              />
+            </FormField>
 
-        <div className="flex items-end justify-between gap-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 py-2 text-sm font-medium text-slate-700">
-            <input
-              type="checkbox"
-              name="is_active"
-              checked={Boolean(form.is_active)}
-              onChange={handleChange}
-              className="h-4 w-4 rounded border-slate-300 text-[#023E8A] focus:ring-[#023E8A]"
-            />
-            Aktif (is_active)
-          </label>
+            <div className="flex items-end justify-between gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 py-2 text-sm font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  name="is_active"
+                  checked={Boolean(form.is_active)}
+                  onChange={handleChange}
+                  className="h-4 w-4 rounded border-slate-300 text-[#023E8A] focus:ring-[#023E8A]"
+                />
+                Aktif
+              </label>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="rounded-lg bg-[#023E8A] px-4 py-2 text-sm font-medium text-white hover:opacity-95 disabled:opacity-50"
-          >
-            {isSubmitting
-              ? 'Menyimpan...'
-              : editingId
-                ? 'Simpan Perubahan'
-                : 'Tambah Paket'}
-          </button>
-        </div>
-      </form>
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                className="shadow-none"
+              >
+                {isSubmitting
+                  ? 'Menyimpan...'
+                  : editingId
+                    ? 'Simpan Perubahan'
+                    : 'Tambah Paket'}
+              </Button>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama paket atau produk..."
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 sm:max-w-xs focus:border-[#023E8A] focus:outline-none"
-          />
+      <Card className="shadow-none">
+        <CardBody>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="w-full sm:max-w-xs">
+              <Input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama paket atau produk..."
+              />
+            </div>
 
-          <select
-            value={selectedProductFilter}
-            onChange={(e) => setSelectedProductFilter(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 sm:max-w-xs focus:border-[#023E8A] focus:outline-none"
-          >
-            <option value="ALL">Semua Produk</option>
-            {products.map((product) => (
-              <option key={product.id} value={String(product.id)}>
-                {product.name || product.title || `Produk #${product.id}`}
-              </option>
-            ))}
-          </select>
-        </div>
+            <div className="w-full sm:max-w-xs">
+              <Select
+                value={selectedProductFilter}
+                onChange={(e) => setSelectedProductFilter(e.target.value)}
+                options={filterProductOptions}
+              />
+            </div>
+          </div>
 
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
-              <tr>
-                <th className="px-3 py-2.5">Produk</th>
-                <th className="px-3 py-2.5">Nama Paket</th>
-                <th className="px-3 py-2.5">Durasi</th>
-                <th className="px-3 py-2.5">Kapasitas</th>
-                <th className="px-3 py-2.5">Harga / Slot</th>
-                <th className="px-3 py-2.5">Buka Grup</th>
-                <th className="px-3 py-2.5">Akses</th>
-                <th className="px-3 py-2.5">Status</th>
-                <th className="px-3 py-2.5 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoadingPlans ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
                 <tr>
-                  <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
-                    Memuat data paket langganan...
-                  </td>
+                  <th className="px-3 py-2.5">Produk</th>
+                  <th className="px-3 py-2.5">Nama Paket</th>
+                  <th className="px-3 py-2.5">Durasi</th>
+                  <th className="px-3 py-2.5">Kapasitas</th>
+                  <th className="px-3 py-2.5">Harga / Slot</th>
+                  <th className="px-3 py-2.5">Buka Grup</th>
+                  <th className="px-3 py-2.5">Akses</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="px-3 py-2.5 text-right">Aksi</th>
                 </tr>
-              ) : filteredPlans.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
-                    Belum ada paket langganan yang sesuai.
-                  </td>
-                </tr>
-              ) : (
-                filteredPlans.map((plan) => {
-                  const prodId = plan.product_id ?? plan.product?.id ?? '';
-                  const prodName =
-                    plan.product?.name ||
-                    productMap[String(prodId)] ||
-                    `Produk #${prodId}`;
-                  const active = Boolean(plan.is_active);
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {isLoadingPlans ? (
+                  <tr>
+                    <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
+                      Memuat data paket langganan...
+                    </td>
+                  </tr>
+                ) : filteredPlans.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
+                      Belum ada paket langganan yang sesuai.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredPlans.map((plan) => {
+                    const prodId = plan.product_id ?? plan.product?.id ?? '';
+                    const prodName =
+                      plan.product?.name ||
+                      productMap[String(prodId)] ||
+                      `Produk #${prodId}`;
+                    const active = Boolean(plan.is_active);
 
-                  return (
-                    <tr key={plan.id} className="hover:bg-slate-50/80">
-                      <td className="px-3 py-2.5 font-medium text-slate-800">{prodName}</td>
-                      <td className="px-3 py-2.5 text-slate-900">{plan.name}</td>
-                      <td className="px-3 py-2.5 text-slate-700">{plan.duration_days} hari</td>
-                      <td className="px-3 py-2.5 text-slate-700">{plan.capacity} slot</td>
-                      <td className="px-3 py-2.5 font-medium text-slate-900">
-                        {formatRupiah(plan.price_per_slot)}
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-700">
-                        {plan.open_duration_hours} jam
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                          {plan.access_type}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleActive(plan)}
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                            active
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-slate-200 text-slate-600'
-                          }`}
-                        >
-                          {active ? 'Aktif' : 'Nonaktif'}
-                        </button>
-                      </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleEdit(plan)}
-                          className="mr-2 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(plan.id)}
-                          disabled={deletePlan.isPending}
-                          className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                        >
-                          Hapus
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                    return (
+                      <tr key={plan.id} className="hover:bg-slate-50/80">
+                        <td className="px-3 py-2.5 font-medium text-slate-800">{prodName}</td>
+                        <td className="px-3 py-2.5 text-slate-900">{plan.name}</td>
+                        <td className="px-3 py-2.5 text-slate-700">{plan.duration_days} hari</td>
+                        <td className="px-3 py-2.5 text-slate-700">{plan.capacity} slot</td>
+                        <td className="px-3 py-2.5 font-medium text-slate-900">
+                          {formatRupiah(plan.price_per_slot)}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-700">
+                          {plan.open_duration_hours} jam
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Badge variant="default">{plan.access_type}</Badge>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Button
+                            type="button"
+                            variant={active ? 'secondary' : 'ghost'}
+                            className="shadow-none"
+                            onClick={() => handleToggleActive(plan)}
+                          >
+                            <Badge variant={active ? 'success' : 'default'}>
+                              {active ? 'Aktif' : 'Nonaktif'}
+                            </Badge>
+                          </Button>
+                        </td>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="shadow-none"
+                              onClick={() => handleEdit(plan)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="danger"
+                              className="shadow-none"
+                              disabled={deletePlan.isPending}
+                              onClick={() => handleDelete(plan.id)}
+                            >
+                              Hapus
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardBody>
+      </Card>
     </div>
   );
 }

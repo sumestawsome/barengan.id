@@ -1,4 +1,11 @@
 ﻿import { useMemo, useState } from 'react';
+import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import Card, { CardBody } from '@/components/ui/Card';
+import FormField from '@/components/ui/FormField';
+import Input from '@/components/ui/Input';
+import Select from '@/components/ui/Select';
+import Textarea from '@/components/ui/Textarea';
 import {
   useAdminFaqs,
   useAdminProducts,
@@ -12,7 +19,6 @@ const EMPTY_FORM = {
   question: '',
   answer: '',
   sort_order: 0,
-  is_active: true,
 };
 
 export default function AdminFaqsPage() {
@@ -27,6 +33,35 @@ export default function AdminFaqsPage() {
   const [editingId, setEditingId] = useState(null);
   const [scopeFilter, setScopeFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const productOptions = useMemo(() => {
+    return products.map((product) => ({
+      value: String(product.id),
+      label: product.name || product.title || `Produk #${product.id}`,
+    }));
+  }, [products]);
+
+  const formScopeOptions = useMemo(() => {
+    return [
+      { value: '', label: 'FAQ Umum Platform' },
+      ...productOptions.map((item) => ({
+        value: item.value,
+        label: `Produk: ${item.label}`,
+      })),
+    ];
+  }, [productOptions]);
+
+  const filterScopeOptions = useMemo(() => {
+    return [
+      { value: 'ALL', label: 'Semua Cakupan FAQ' },
+      { value: 'GENERAL', label: 'FAQ Umum Platform' },
+      { value: 'PRODUCT_ONLY', label: 'FAQ Khusus Produk' },
+      ...productOptions.map((item) => ({
+        value: item.value,
+        label: `Produk: ${item.label}`,
+      })),
+    ];
+  }, [productOptions]);
 
   const productMap = useMemo(() => {
     const map = {};
@@ -76,20 +111,14 @@ export default function AdminFaqsPage() {
       question: faq.question ?? '',
       answer: faq.answer ?? '',
       sort_order: Number(faq.sort_order ?? 0),
-      is_active: Boolean(faq.is_active ?? true),
     });
   }
 
   function handleChange(e) {
-    const { name, value, type, checked } = e.target;
+    const { name, value } = e.target;
     setForm((prev) => ({
       ...prev,
-      [name]:
-        type === 'checkbox'
-          ? checked
-          : name === 'sort_order'
-            ? Number(value)
-            : value,
+      [name]: name === 'sort_order' ? Number(value) : value,
     }));
   }
 
@@ -102,7 +131,6 @@ export default function AdminFaqsPage() {
       question: form.question.trim(),
       answer: form.answer.trim(),
       sort_order: Number(form.sort_order),
-      is_active: Boolean(form.is_active),
     };
 
     if (editingId) {
@@ -111,20 +139,6 @@ export default function AdminFaqsPage() {
       await createFaq.mutateAsync(payload);
     }
     resetForm();
-  }
-
-  async function handleToggleActive(faq) {
-    const rawProductId = faq.product_id ?? faq.product?.id ?? null;
-    await updateFaq.mutateAsync({
-      id: faq.id,
-      payload: {
-        product_id: rawProductId ? Number(rawProductId) : null,
-        question: faq.question,
-        answer: faq.answer,
-        sort_order: Number(faq.sort_order ?? 0),
-        is_active: !Boolean(faq.is_active),
-      },
-    });
   }
 
   async function handleDelete(faqId) {
@@ -137,10 +151,10 @@ export default function AdminFaqsPage() {
   const isSubmitting = createFaq.isPending || updateFaq.isPending;
 
   return (
-    <div className="space-y-6 p-4 md:p-6">
+    <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">
+          <h1 className="text-2xl font-bold text-slate-900">
             Manajemen FAQ Resmi
           </h1>
           <p className="text-sm text-slate-500">
@@ -148,238 +162,182 @@ export default function AdminFaqsPage() {
           </p>
         </div>
         {editingId && (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            className="shadow-none"
             onClick={resetForm}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             Batal Edit
-          </button>
+          </Button>
         )}
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
-      >
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="md:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Pertanyaan FAQ *
-            </label>
-            <input
-              type="text"
-              name="question"
-              value={form.question}
-              onChange={handleChange}
-              placeholder="Contoh: Bagaimana cara bergabung ke grup patungan?"
-              required
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
-            />
-          </div>
+      <Card className="shadow-none">
+        <CardBody>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="md:col-span-2">
+                <FormField label="Pertanyaan FAQ">
+                  <Input
+                    type="text"
+                    name="question"
+                    value={form.question}
+                    onChange={handleChange}
+                    placeholder="Contoh: Bagaimana cara bergabung ke grup patungan?"
+                  />
+                </FormField>
+              </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Cakupan / Produk (Opsional)
-            </label>
-            <select
-              name="product_id"
-              value={form.product_id}
-              onChange={handleChange}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
-            >
-              <option value="">FAQ Umum Platform</option>
-              {products.map((product) => (
-                <option key={product.id} value={String(product.id)}>
-                  Produk: {product.name || product.title || `Produk #${product.id}`}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+              <FormField label="Cakupan / Produk (Opsional)">
+                <Select
+                  name="product_id"
+                  value={form.product_id}
+                  onChange={handleChange}
+                  options={formScopeOptions}
+                />
+              </FormField>
+            </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
-            Jawaban Resmi *
-          </label>
-          <textarea
-            name="answer"
-            rows={3}
-            value={form.answer}
-            onChange={handleChange}
-            placeholder="Tuliskan jawaban lengkap dan jelas untuk pengguna..."
-            required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
-          />
-        </div>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="faq-sort-order"
-                className="text-xs font-medium text-slate-700"
-              >
-                Urutan
-              </label>
-              <input
-                id="faq-sort-order"
-                type="number"
-                name="sort_order"
-                min={0}
-                value={form.sort_order}
+            <FormField label="Jawaban Resmi">
+              <Textarea
+                name="answer"
+                rows={3}
+                value={form.answer}
                 onChange={handleChange}
-                className="w-20 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:border-[#023E8A] focus:outline-none"
+                placeholder="Tuliskan jawaban lengkap dan jelas untuk pengguna..."
+              />
+            </FormField>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="w-32">
+                <FormField label="Urutan">
+                  <Input
+                    type="number"
+                    name="sort_order"
+                    min={0}
+                    value={form.sort_order}
+                    onChange={handleChange}
+                  />
+                </FormField>
+              </div>
+
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                className="shadow-none"
+              >
+                {isSubmitting
+                  ? 'Menyimpan...'
+                  : editingId
+                    ? 'Simpan Perubahan'
+                    : 'Tambah FAQ'}
+              </Button>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
+
+      <Card className="shadow-none">
+        <CardBody>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="w-full sm:max-w-xs">
+              <Input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari pertanyaan, jawaban, atau produk..."
               />
             </div>
 
-            <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
-              <input
-                type="checkbox"
-                name="is_active"
-                checked={Boolean(form.is_active)}
-                onChange={handleChange}
-                className="h-4 w-4 rounded border-slate-300 text-[#023E8A] focus:ring-[#023E8A]"
+            <div className="w-full sm:max-w-xs">
+              <Select
+                value={scopeFilter}
+                onChange={(e) => setScopeFilter(e.target.value)}
+                options={filterScopeOptions}
               />
-              Aktif (is_active)
-            </label>
+            </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="rounded-lg bg-[#023E8A] px-4 py-2 text-sm font-medium text-white hover:opacity-95 disabled:opacity-50"
-          >
-            {isSubmitting
-              ? 'Menyimpan...'
-              : editingId
-                ? 'Simpan Perubahan'
-                : 'Tambah FAQ'}
-          </button>
-        </div>
-      </form>
-
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari pertanyaan, jawaban, atau produk..."
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 sm:max-w-xs focus:border-[#023E8A] focus:outline-none"
-          />
-
-          <select
-            value={scopeFilter}
-            onChange={(e) => setScopeFilter(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 sm:max-w-xs focus:border-[#023E8A] focus:outline-none"
-          >
-            <option value="ALL">Semua Cakupan FAQ</option>
-            <option value="GENERAL">FAQ Umum Platform</option>
-            <option value="PRODUCT_ONLY">FAQ Khusus Produk</option>
-            {products.map((product) => (
-              <option key={product.id} value={String(product.id)}>
-                Produk: {product.name || product.title || `Produk #${product.id}`}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
-              <tr>
-                <th className="px-3 py-2.5">Cakupan</th>
-                <th className="px-3 py-2.5">Pertanyaan & Jawaban</th>
-                <th className="px-3 py-2.5">Urutan</th>
-                <th className="px-3 py-2.5">Status</th>
-                <th className="px-3 py-2.5 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoadingFaqs ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
-                    Memuat data FAQ...
-                  </td>
+                  <th className="px-3 py-2.5">Cakupan</th>
+                  <th className="px-3 py-2.5">Pertanyaan & Jawaban</th>
+                  <th className="px-3 py-2.5">Urutan</th>
+                  <th className="px-3 py-2.5 text-right">Aksi</th>
                 </tr>
-              ) : filteredFaqs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
-                    Belum ada FAQ yang sesuai.
-                  </td>
-                </tr>
-              ) : (
-                filteredFaqs.map((faq) => {
-                  const rawProductId = faq.product_id ?? faq.product?.id ?? null;
-                  const hasProduct = rawProductId !== null && rawProductId !== '';
-                  const scopeLabel = hasProduct
-                    ? faq.product?.name ||
-                      productMap[String(rawProductId)] ||
-                      `Produk #${rawProductId}`
-                    : 'Umum Platform';
-                  const active = Boolean(faq.is_active);
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {isLoadingFaqs ? (
+                  <tr>
+                    <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
+                      Memuat data FAQ...
+                    </td>
+                  </tr>
+                ) : filteredFaqs.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
+                      Belum ada FAQ yang sesuai.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredFaqs.map((faq) => {
+                    const rawProductId = faq.product_id ?? faq.product?.id ?? null;
+                    const hasProduct = rawProductId !== null && rawProductId !== '';
+                    const scopeLabel = hasProduct
+                      ? faq.product?.name ||
+                        productMap[String(rawProductId)] ||
+                        `Produk #${rawProductId}`
+                      : 'Umum Platform';
 
-                  return (
-                    <tr key={faq.id} className="align-top hover:bg-slate-50/80">
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        <span
-                          className={`rounded-md px-2 py-0.5 text-xs font-medium ${
-                            hasProduct
-                              ? 'bg-sky-100 text-sky-800'
-                              : 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
-                          {scopeLabel}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <p className="font-medium text-slate-900">{faq.question}</p>
-                        <p className="mt-1 whitespace-pre-line text-xs text-slate-600">
-                          {faq.answer}
-                        </p>
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-700">
-                        {faq.sort_order ?? 0}
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleActive(faq)}
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                            active
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-slate-200 text-slate-600'
-                          }`}
-                        >
-                          {active ? 'Aktif' : 'Nonaktif'}
-                        </button>
-                      </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleEdit(faq)}
-                          className="mr-2 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(faq.id)}
-                          disabled={deleteFaq.isPending}
-                          className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                        >
-                          Hapus
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                    return (
+                      <tr key={faq.id} className="align-top hover:bg-slate-50/80">
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <Badge variant={hasProduct ? 'info' : 'default'}>
+                            {scopeLabel}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <p className="font-medium text-slate-900">{faq.question}</p>
+                          <p className="mt-1 whitespace-pre-line text-xs text-slate-600">
+                            {faq.answer}
+                          </p>
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-700">
+                          {faq.sort_order ?? 0}
+                        </td>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="shadow-none"
+                              onClick={() => handleEdit(faq)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="danger"
+                              className="shadow-none"
+                              disabled={deleteFaq.isPending}
+                              onClick={() => handleDelete(faq.id)}
+                            >
+                              Hapus
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardBody>
+      </Card>
     </div>
   );
 }

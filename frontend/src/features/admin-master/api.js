@@ -1,205 +1,144 @@
-﻿import axios from 'axios';
+﻿import apiClient from '@/lib/apiClient';
 
-const baseURL =
-  import.meta.env?.VITE_API_BASE_URL ||
-  import.meta.env?.VITE_API_URL ||
-  '/api';
-
-const http = axios.create({
-  baseURL,
-  withCredentials: true,
-});
-
-http.interceptors.request.use((config) => {
-  const token =
-    localStorage.getItem('token') || localStorage.getItem('access_token');
-  if (token && !config.headers?.Authorization) {
-    config.headers = {
-      ...config.headers,
-      Authorization: `Bearer ${token}`,
-    };
-  }
-  return config;
-});
-
-function extractList(data) {
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.data)) return data.data;
-  if (Array.isArray(data?.data?.data)) return data.data.data;
+function unwrapCollection(res) {
+  const payload = res?.data;
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.data)) return payload.data.data;
   return [];
 }
 
-function extractItem(data) {
-  if (data?.data && !Array.isArray(data.data)) return data.data;
-  return data;
+function unwrapObject(res) {
+  const payload = res?.data;
+  if (payload && typeof payload === 'object' && payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)) {
+    return payload.data;
+  }
+  return payload || {};
 }
 
-function toProductFormData(payload = {}, methodOverride = null) {
-  const fd = new FormData();
-  if (methodOverride) {
-    fd.append('_method', methodOverride);
-  }
+function toProductFormData(payload = {}, extraFields = {}) {
+  const formData = new FormData();
+  const merged = { ...payload, ...extraFields };
 
-  Object.entries(payload).forEach(([key, value]) => {
-    if (value === undefined || value === null || key === '_method') return;
-
-    if (key === 'thumbnail' || key === 'thumbnailFile') {
-      if (value instanceof File || value instanceof Blob) {
-        fd.append('thumbnail', value);
-      }
-      return;
+  Object.entries(merged).forEach(([key, value]) => {
+    if (value === undefined || value === null) return;
+    if (value instanceof File || value instanceof Blob) {
+      formData.append(key, value);
+    } else if (typeof value === 'boolean') {
+      formData.append(key, value ? '1' : '0');
+    } else {
+      formData.append(key, String(value));
     }
-
-    if (typeof value === 'boolean') {
-      fd.append(key, value ? '1' : '0');
-      return;
-    }
-
-    fd.append(key, String(value));
   });
 
-  return fd;
+  return formData;
+}
+
+function hasFilePayload(payload = {}) {
+  return Object.values(payload).some(
+    (val) => val instanceof File || val instanceof Blob
+  );
 }
 
 // --- Dashboard Summary ---
 export async function fetchDashboardSummary() {
-  const res = await http.get('/admin/dashboard');
-  return extractItem(res.data);
+  const res = await apiClient.get('/admin/dashboard/summary');
+  return unwrapObject(res);
 }
 
 // --- Categories ---
 export async function fetchAdminCategories(params = {}) {
-  const res = await http.get('/admin/categories', { params });
-  return extractList(res.data);
+  const res = await apiClient.get('/admin/categories', { params });
+  return unwrapCollection(res);
 }
 
 export async function createAdminCategory(payload) {
-  const res = await http.post('/admin/categories', payload);
-  return extractItem(res.data);
+  const res = await apiClient.post('/admin/categories', payload);
+  return unwrapObject(res);
 }
 
 export async function updateAdminCategory(id, payload) {
-  const res = await http.put(`/admin/categories/${id}`, payload);
-  return extractItem(res.data);
+  const res = await apiClient.put(`/admin/categories/${id}`, payload);
+  return unwrapObject(res);
 }
 
 export async function deleteAdminCategory(id) {
-  const res = await http.delete(`/admin/categories/${id}`);
-  return res.data;
+  const res = await apiClient.delete(`/admin/categories/${id}`);
+  return unwrapObject(res);
 }
 
 // --- Products ---
 export async function fetchAdminProducts(params = {}) {
-  const res = await http.get('/admin/products', { params });
-  return extractList(res.data);
+  const res = await apiClient.get('/admin/products', { params });
+  return unwrapCollection(res);
 }
 
 export async function createAdminProduct(payload) {
-  const hasFile =
-    payload?.thumbnail instanceof File ||
-    payload?.thumbnail instanceof Blob ||
-    payload?.thumbnailFile instanceof File ||
-    payload?.thumbnailFile instanceof Blob;
-
-  const body = hasFile ? toProductFormData(payload) : payload;
-  const config = hasFile
-    ? { headers: { 'Content-Type': 'multipart/form-data' } }
-    : undefined;
-
-  const res = await http.post('/admin/products', body, config);
-  return extractItem(res.data);
+  const body = hasFilePayload(payload) ? toProductFormData(payload) : payload;
+  const res = await apiClient.post('/admin/products', body);
+  return unwrapObject(res);
 }
 
 export async function updateAdminProduct(id, payload) {
-  const hasFile =
-    payload?.thumbnail instanceof File ||
-    payload?.thumbnail instanceof Blob ||
-    payload?.thumbnailFile instanceof File ||
-    payload?.thumbnailFile instanceof Blob;
-
-  if (hasFile) {
-    const fd = toProductFormData(payload, 'PUT');
-    const res = await http.post(`/admin/products/${id}`, fd, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
-    return extractItem(res.data);
+  if (hasFilePayload(payload)) {
+    const formData = toProductFormData(payload, { _method: 'PUT' });
+    const res = await apiClient.post(`/admin/products/${id}`, formData);
+    return unwrapObject(res);
   }
-
-  const res = await http.put(`/admin/products/${id}`, payload);
-  return extractItem(res.data);
+  const res = await apiClient.put(`/admin/products/${id}`, payload);
+  return unwrapObject(res);
 }
 
 export async function publishAdminProduct(id) {
-  const res = await http.patch(`/admin/products/${id}/publish`);
-  return extractItem(res.data);
+  const res = await apiClient.put(`/admin/products/${id}`, {
+    publish_status: 'PUBLISHED',
+  });
+  return unwrapObject(res);
 }
 
 export async function deleteAdminProduct(id) {
-  const res = await http.delete(`/admin/products/${id}`);
-  return res.data;
+  const res = await apiClient.delete(`/admin/products/${id}`);
+  return unwrapObject(res);
 }
 
-// --- Plans (Paket Langganan) ---
+// --- Plans ---
 export async function fetchAdminPlans(params = {}) {
-  const res = await http.get('/admin/plans', { params });
-  return extractList(res.data);
+  const res = await apiClient.get('/admin/plans', { params });
+  return unwrapCollection(res);
 }
 
 export async function createAdminPlan(payload) {
-  const res = await http.post('/admin/plans', payload);
-  return extractItem(res.data);
+  const res = await apiClient.post('/admin/plans', payload);
+  return unwrapObject(res);
 }
 
 export async function updateAdminPlan(id, payload) {
-  const res = await http.put(`/admin/plans/${id}`, payload);
-  return extractItem(res.data);
+  const res = await apiClient.put(`/admin/plans/${id}`, payload);
+  return unwrapObject(res);
 }
 
 export async function deleteAdminPlan(id) {
-  const res = await http.delete(`/admin/plans/${id}`);
-  return res.data;
+  const res = await apiClient.delete(`/admin/plans/${id}`);
+  return unwrapObject(res);
 }
 
 // --- FAQs ---
 export async function fetchAdminFaqs(params = {}) {
-  const res = await http.get('/admin/faqs', { params });
-  return extractList(res.data);
+  const res = await apiClient.get('/admin/faqs', { params });
+  return unwrapCollection(res);
 }
 
 export async function createAdminFaq(payload) {
-  const res = await http.post('/admin/faqs', payload);
-  return extractItem(res.data);
+  const res = await apiClient.post('/admin/faqs', payload);
+  return unwrapObject(res);
 }
 
 export async function updateAdminFaq(id, payload) {
-  const res = await http.put(`/admin/faqs/${id}`, payload);
-  return extractItem(res.data);
+  const res = await apiClient.put(`/admin/faqs/${id}`, payload);
+  return unwrapObject(res);
 }
 
 export async function deleteAdminFaq(id) {
-  const res = await http.delete(`/admin/faqs/${id}`);
-  return res.data;
+  const res = await apiClient.delete(`/admin/faqs/${id}`);
+  return unwrapObject(res);
 }
-
-export const adminMasterApi = {
-  fetchDashboardSummary,
-  fetchAdminCategories,
-  createAdminCategory,
-  updateAdminCategory,
-  deleteAdminCategory,
-  fetchAdminProducts,
-  createAdminProduct,
-  updateAdminProduct,
-  publishAdminProduct,
-  deleteAdminProduct,
-  fetchAdminPlans,
-  createAdminPlan,
-  updateAdminPlan,
-  deleteAdminPlan,
-  fetchAdminFaqs,
-  createAdminFaq,
-  updateAdminFaq,
-  deleteAdminFaq,
-};
-
-export default adminMasterApi;

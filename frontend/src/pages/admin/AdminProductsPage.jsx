@@ -1,13 +1,13 @@
 ﻿import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import Badge from '../../components/ui/Badge';
-import Button from '../../components/ui/Button';
-import Card, { CardBody } from '../../components/ui/Card';
-import Input from '../../components/ui/Input';
+import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import Card, { CardBody } from '@/components/ui/Card';
+import Input from '@/components/ui/Input';
 import {
   useAdminProducts,
   usePublishAdminProduct,
-} from '../../features/admin-master/hooks';
+} from '@/features/admin-master/hooks';
 
 const FILTER_OPTIONS = ['ALL', 'DRAFT', 'PUBLISHED'];
 
@@ -19,7 +19,7 @@ export default function AdminProductsPage() {
 
   const visibleProducts = useMemo(() => {
     return productItems.filter((product) => {
-      const productStatus = String(product.status || 'DRAFT').toUpperCase();
+      const productStatus = String(product.publish_status || 'DRAFT').toUpperCase();
       const statusMatch =
         activeStatus === 'ALL' || productStatus === activeStatus;
       const nameMatch = String(product.name || '')
@@ -43,11 +43,13 @@ export default function AdminProductsPage() {
           </p>
         </div>
         <Link to="/admin/products/new">
-          <Button type="button">Tambah Produk</Button>
+          <Button type="button" className="shadow-none">
+            Tambah Produk
+          </Button>
         </Link>
       </div>
 
-      <Card>
+      <Card className="shadow-none">
         <CardBody>
           <div className="mb-4 flex flex-wrap items-center gap-2">
             {FILTER_OPTIONS.map((filterKey) => (
@@ -55,6 +57,7 @@ export default function AdminProductsPage() {
                 key={filterKey}
                 type="button"
                 variant={activeStatus === filterKey ? 'primary' : 'secondary'}
+                className="shadow-none"
                 onClick={() => setActiveStatus(filterKey)}
               >
                 {filterKey}
@@ -75,7 +78,9 @@ export default function AdminProductsPage() {
           ) : (
             <div className="divide-y divide-slate-200">
               {visibleProducts.map((product) => {
-                const statusLabel = String(product.status || 'DRAFT').toUpperCase();
+                const statusLabel = String(
+                  product.publish_status || 'DRAFT'
+                ).toUpperCase();
                 const categoryLabel =
                   typeof product.category === 'string'
                     ? product.category
@@ -100,6 +105,7 @@ export default function AdminProductsPage() {
                       {statusLabel !== 'PUBLISHED' && (
                         <Button
                           type="button"
+                          className="shadow-none"
                           onClick={() => handlePublish(product.id)}
                           disabled={publishProduct.isPending}
                         >
@@ -107,7 +113,11 @@ export default function AdminProductsPage() {
                         </Button>
                       )}
                       <Link to={`/admin/products/${product.id}/edit`}>
-                        <Button type="button" variant="secondary">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="shadow-none"
+                        >
                           Edit
                         </Button>
                       </Link>
