@@ -2,6 +2,7 @@
 
 namespace App\Services\Order;
 
+use App\Contracts\SlotCounter;
 use App\Enums\AccessType;
 use App\Enums\GroupStatus;
 use App\Enums\InviteStatus;
@@ -22,7 +23,7 @@ class CheckoutService
 {
     public function __construct(
         protected GroupLifecycleService $groupLifecycleService,
-        // Inject SlotCounter & WalletService yang sudah tersedia di project
+        protected SlotCounter $slotCounter
     ) {}
 
     /**
@@ -44,7 +45,6 @@ class CheckoutService
      */
     public function checkout(User $user, array $dto): Order
     {
-        // Idempotency check di awal untuk mencegah double-click
         if (!empty($dto['idempotency_key'])) {
             $existing = Order::where('idempotency_key', $dto['idempotency_key'])->first();
             if ($existing) {
@@ -77,16 +77,8 @@ class CheckoutService
             throw new HttpException(422, 'Grup tidak sedang menerima pendaftaran peserta baru.');
         }
 
-        // 3. Hitung Slot Terpakai dari Database (Mengunci Slot: AWAITING_PAYMENT, PENDING_VERIFICATION, REVISION_REQUIRED, PAID, ACTIVE)
-        $usedSlots = Order::where('group_id', $group->id)
-            ->whereIn('status', [
-                OrderStatus::AWAITING_PAYMENT,
-                OrderStatus::PENDING_VERIFICATION,
-                OrderStatus::REVISION_REQUIRED,
-                OrderStatus::PAID,
-                OrderStatus::ACTIVE,
-            ])
-            ->count();
+        // 3. Hitung Slot Terpakai via Contracts\SlotCounter
+        $usedSlots = $this->slotCounter->countUsedSlots($group->id);
 
         if ($usedSlots >= $group->capacity_snapshot) {
             throw new ConflictHttpException('Maaf, kuota grup baru saja penuh.');
@@ -103,11 +95,10 @@ class CheckoutService
 
         $paymentMethod = PaymentMethod::from($dto['payment_method']);
         $price = $group->price_snapshot;
-        $holdMinutes = (int) config('barengan.hold_minutes', 30);
+        $holdMinutes = (float) config('barengan.hold_minutes', 30);
 
-        // Jika grup masih DRAFT (belum punya expires_at), hold_expires_at = now + 30 menit
-        // Jika grup OPEN (punya expires_at), pangkas agar tidak melampaui expires_at
-        $defaultHold = $now->copy()->addMinutes($holdMinutes);
+        // Gunakan addSeconds agar pecahan menit di Demo Mode tidak terpotong menjadi 0
+        $defaultHold = $now->copy()->addSeconds((int) round($holdMinutes * 60));
         $holdExpiresAt = $group->expires_at
             ? ($defaultHold->lt($group->expires_at) ? $defaultHold : $group->expires_at)
             : $defaultHold;
@@ -183,7 +174,6 @@ class CheckoutService
                 'cancel_reason' => $reason ?? 'Dibatalkan secara mandiri oleh pelanggan.',
             ]);
 
-            // Jika order #1 dari grup DRAFT dibatalkan -> grup DRAFT ikut CANCELLED
             $group = Group::where('id', $lockedOrder->group_id)->lockForUpdate()->firstOrFail();
             if ($group->status === GroupStatus::DRAFT) {
                 $group->update([
@@ -214,7 +204,6 @@ class CheckoutService
                 throw new HttpException(422, 'Metode pembayaran hanya dapat diubah saat menunggu pembayaran atau revisi.');
             }
 
-            // Lazy Deadline Check (tanpa perpanjangan timer)
             if ($lockedOrder->status === OrderStatus::AWAITING_PAYMENT && $lockedOrder->hold_expires_at?->lte($now)) {
                 throw new HttpException(422, 'Batas waktu pembayaran pesanan telah habis.');
             }
@@ -255,8 +244,6 @@ class CheckoutService
 
     protected function debitWalletForOrder(User $lockedUser, Order $order, string $amount): void
     {
-        // Catatan: Jika WalletService sudah tersedia di project Anda, panggil $this->walletService->debit(...) di sini.
-        // Berikut fallback atomik sesuai spesifikasi tabel wallet_transactions di erd.md:
         $newBalance = bcsub((string) $lockedUser->balance, $amount, 2);
         $lockedUser->update(['balance' => $newBalance]);
 
@@ -275,7 +262,7 @@ class CheckoutService
         ]);
     }
 
-    private function generateOrderCode($now): string
+    private function generateOrderCode(\Carbon\CarbonInterface $now): string
     {
         return sprintf('ORD-%s-%s', $now->format('Ymd'), strtoupper(Str::random(5)));
     }

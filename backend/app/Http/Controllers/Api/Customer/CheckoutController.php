@@ -59,7 +59,7 @@ class CheckoutController extends Controller
         ], 201);
     }
 
-    private function formatOrderResponse($order): array
+    private function formatOrderResponse(\App\Models\Order $order): array
     {
         return [
             'id' => $order->id,

@@ -2,6 +2,7 @@
 
 namespace App\Services\Group;
 
+use App\Contracts\SlotCounter;
 use App\Enums\GroupStatus;
 use App\Enums\OrderStatus;
 use App\Models\Group;
@@ -13,6 +14,10 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class GroupLifecycleService
 {
+    public function __construct(
+        protected SlotCounter $slotCounter
+    ) {}
+
     /**
      * Membuat grup baru berstatus DRAFT secara langsung tanpa approval admin.
      * Menangkap pelanggaran unique constraint draft_key dan melempar 409 Conflict.
@@ -35,7 +40,6 @@ class GroupLifecycleService
                 'access_type_snapshot' => $plan->access_type,
             ]);
         } catch (QueryException $e) {
-            // MySQL error code 1062: Duplicate entry (melanggar unique draft_key)
             if (($e->errorInfo[1] ?? null) === 1062) {
                 throw new ConflictHttpException('Anda sudah memiliki pengajuan grup DRAFT aktif untuk paket ini.');
             }
@@ -54,12 +58,14 @@ class GroupLifecycleService
         }
 
         $now = now()->utc();
-        $openHours = $group->plan?->open_duration_hours ?? 72;
+        $openHours = (float) (config('barengan.demo_mode')
+            ? config('barengan.open_duration_hours', 0.05)
+            : ($group->plan?->open_duration_hours ?? config('barengan.open_duration_hours', 72)));
 
         $group->update([
             'status' => GroupStatus::OPEN,
             'opened_at' => $now,
-            'expires_at' => $now->copy()->addHours($openHours),
+            'expires_at' => $now->copy()->addSeconds((int) round($openHours * 3600)),
         ]);
 
         return $group->refresh();
@@ -70,24 +76,24 @@ class GroupLifecycleService
      * Jika penuh, memindahkan grup ke WAITING_CREDENTIALS dan memulai SLA 48 jam.
      */
     public function checkAndMarkFull(Group $group): Group
-    {
-        $paidCount = $group->orders()
-            ->where('status', OrderStatus::PAID)
-            ->count();
+{
+    $paidCount = $group->orders()
+        ->where('status', OrderStatus::PAID)
+        ->count();
 
-        if ($paidCount >= $group->capacity_snapshot && in_array($group->status, [GroupStatus::OPEN, GroupStatus::CLOSING])) {
-            $now = now()->utc();
-            $slaHours = (int) config('barengan.credential_sla_hours', 48);
+    if ($paidCount >= $group->capacity_snapshot && in_array($group->status, [GroupStatus::OPEN, GroupStatus::CLOSING])) {
+        $now = now()->utc();
+        $slaHours = (float) config('barengan.credential_sla_hard_hours', 48);
 
-            $group->update([
-                'status' => GroupStatus::WAITING_CREDENTIALS,
-                'full_at' => $now,
-                'credential_due_at' => $now->copy()->addHours($slaHours),
-            ]);
-        }
-
-        return $group->refresh();
+        $group->update([
+            'status' => GroupStatus::WAITING_CREDENTIALS,
+            'full_at' => $now,
+            'credential_due_at' => $now->copy()->addSeconds((int) round($slaHours * 3600)),
+        ]);
     }
+
+    return $group->refresh();
+}
 
     private function generateGroupCode(Plan $plan): string
     {
