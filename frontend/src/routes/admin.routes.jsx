@@ -7,6 +7,8 @@ import AdminProductsPage from '@/pages/admin/AdminProductsPage';
 import AdminProductFormPage from '@/pages/admin/AdminProductFormPage';
 import AdminPlansPage from '@/pages/admin/AdminPlansPage';
 import AdminFaqsPage from '@/pages/admin/AdminFaqsPage';
+import AdminVerificationPage from '@/pages/admin/AdminVerificationPage';
+import AdminTopupVerificationPage from '@/pages/admin/AdminTopupVerificationPage';
 
 export const adminRoutes = [
   {
@@ -25,6 +27,8 @@ export const adminRoutes = [
       { path: 'products/:id/edit', element: <AdminProductFormPage /> },
       { path: 'plans', element: <AdminPlansPage /> },
       { path: 'faqs', element: <AdminFaqsPage /> },
+      { path: 'verifications', element: <AdminVerificationPage /> },
+      { path: 'topup-verifications', element: <AdminTopupVerificationPage /> },
     ],
   },
 ];
