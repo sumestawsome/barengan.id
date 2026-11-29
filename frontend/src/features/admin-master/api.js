@@ -42,7 +42,7 @@ function hasFilePayload(payload = {}) {
 
 // --- Dashboard Summary ---
 export async function fetchDashboardSummary() {
-  const res = await apiClient.get('/admin/dashboard/summary');
+  const res = await apiClient.get('/admin/dashboard');
   return unwrapObject(res);
 }
 
