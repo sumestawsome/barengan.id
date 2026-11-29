@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import AiProductGeneratorPanel from '../../components/ai/AiProductGeneratorPanel';
 import Button from '../../components/ui/Button';
@@ -148,6 +148,7 @@ export default function AdminProductFormPage() {
             <FormField label="Thumbnail Produk">
               <FileUpload
                 accept="image/*"
+                file={productForm.thumbnail}
                 onChange={(file) =>
                   setProductForm({ ...productForm, thumbnail: file })
                 }

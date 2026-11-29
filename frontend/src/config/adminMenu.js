@@ -1,14 +1,12 @@
-const adminMenu = [
-  { id: 'dashboard', label: 'Dashboard', to: '/admin/dashboard' },
-  { id: 'verifikasi-bayar', label: 'Verifikasi Bayar', to: '/admin/verifikasi-bayar' },
-  { id: 'verifikasi-topup', label: 'Verifikasi Top-Up', to: '/admin/verifikasi-topup' },
-  { id: 'grup-provisioning', label: 'Grup & Provisioning', to: '/admin/grup-provisioning' },
-  { id: 'products', label: 'Produk', to: '/admin/products' },
-  { id: 'paket', label: 'Paket', to: '/admin/paket' },
-  { id: 'categories', label: 'Kategori', to: '/admin/categories' },
-  { id: 'faq', label: 'FAQ', to: '/admin/faq' },
-  { id: 'komplain', label: 'Komplain', to: '/admin/komplain' },
-  { id: 'audit-log', label: 'Audit Log', to: '/admin/audit-log' },
+﻿const adminMenu = [
+  { id: 'dashboard', label: 'Dashboard', path: '/admin' },
+  { id: 'products', label: 'Produk', path: '/admin/products' },
+  { id: 'categories', label: 'Kategori', path: '/admin/categories' },
+  { id: 'groups', label: 'Grup', path: '/admin/groups' },
+  { id: 'verifications', label: 'Verifikasi', path: '/admin/verifications' },
+  { id: 'provisioning', label: 'Provisioning', path: '/admin/provisioning' },
+  { id: 'complaints', label: 'Komplain', path: '/admin/complaints' },
+  { id: 'audit-logs', label: 'Audit Log', path: '/admin/audit-logs' },
 ];
 
 export { adminMenu };
