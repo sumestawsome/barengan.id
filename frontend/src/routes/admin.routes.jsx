@@ -1,5 +1,4 @@
-﻿import React from 'react';
-import { Navigate } from 'react-router-dom';
+﻿import { Navigate } from 'react-router-dom';
 import AdminRoute from '@/components/common/AdminRoute';
 import AdminLayout from '@/components/layout/AdminLayout';
 import AdminDashboardPage from '@/pages/admin/AdminDashboardPage';
