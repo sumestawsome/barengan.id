@@ -15,18 +15,21 @@ class PaymentProofController extends Controller
     ) {}
 
     /**
-     * Endpoint untuk POST /orders/{id}/proof (dan kompatibel dengan POST /payment-proofs).
+     * Endpoint untuk POST /payment-proofs dan POST /orders/{id}/proof.
      */
     public function store(Request $request, ?int $id = null): JsonResponse
     {
-        $orderId = $id ?? $request->input('order_id');
+        if ($id !== null) {
+            $request->merge(['order_id' => $id]);
+        }
 
         $validated = $request->validate([
+            'order_id' => ['required', 'integer', 'exists:orders,id'],
             'amount_declared' => ['required', 'numeric', 'min:1'],
             'proof_file' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:2048'],
         ]);
 
-        $order = Order::findOrFail($orderId);
+        $order = Order::findOrFail($validated['order_id']);
 
         $proof = $this->verificationService->uploadOrderProof(
             $order,

@@ -8,7 +8,6 @@ use App\Enums\WalletDirection;
 use App\Enums\WalletTransactionStatus;
 use App\Enums\WalletTransactionType;
 use App\Exceptions\BusinessException;
-use App\Exceptions\InsufficientBalanceException;
 use App\Models\PaymentProof;
 use App\Models\User;
 use App\Models\WalletTransaction;
@@ -40,7 +39,7 @@ class WalletService
                 'direction' => WalletDirection::CREDIT,
                 'status' => WalletTransactionStatus::PENDING,
                 'amount' => $amount,
-                'balance_after' => 0.00, // Belum POSTED
+                'balance_after' => 0.00,
                 'idempotency_key' => 'topup:tx:' . Str::uuid(),
                 'note' => 'Pengajuan top-up saldo via transfer bank',
             ]);
@@ -75,7 +74,6 @@ class WalletService
         string $note
     ): WalletTransaction {
         return DB::transaction(function () use ($user, $amount, $type, $idempotencyKey, $orderId, $note) {
-            // Cek idempotency agar cron atau eksekusi ulang tidak menggandakan saldo
             $existing = WalletTransaction::where('idempotency_key', $idempotencyKey)->first();
             if ($existing) {
                 return $existing;
@@ -143,13 +141,17 @@ class WalletService
     /**
      * Verifikasi pengajuan top-up (Hanya berlaku jika status masih PENDING).
      */
-    public function verifyTopup(WalletTransaction $tx, User $admin, bool $approve, ?string $reason = null): WalletTransaction
-    {
-        return DB::transaction(function () use ($tx, $admin, $approve, $reason) {
+    public function verifyTopup(
+        WalletTransaction $tx,
+        User $admin,
+        bool $approve,
+        ?string $reason = null,
+        ?float $amountReceived = null
+    ): WalletTransaction {
+        return DB::transaction(function () use ($tx, $admin, $approve, $reason, $amountReceived) {
             /** @var WalletTransaction $lockedTx */
             $lockedTx = WalletTransaction::where('id', $tx->id)->lockForUpdate()->firstOrFail();
 
-            // Blokir admin approve top-up miliknya sendiri
             if ($lockedTx->user_id === $admin->id) {
                 $this->auditLogger->log(
                     $admin->id,
@@ -163,7 +165,6 @@ class WalletService
                 throw new BusinessException('Admin dilarang memverifikasi top-up miliknya sendiri.', 403, 'SELF_APPROVE_FORBIDDEN');
             }
 
-            // Immutable rule: POSTED atau REJECTED tidak boleh diubah lagi
             if ($lockedTx->status !== WalletTransactionStatus::PENDING) {
                 throw new BusinessException('Mutasi dompet sudah diproses (final) dan tidak dapat diubah lagi.', 422);
             }
@@ -172,14 +173,19 @@ class WalletService
             $oldValues = $lockedTx->toArray();
 
             if ($approve) {
+                $creditedAmount = ($amountReceived !== null && $amountReceived > 0)
+                    ? $amountReceived
+                    : (float) $lockedTx->amount;
+
                 /** @var User $lockedUser */
                 $lockedUser = User::where('id', $lockedTx->user_id)->lockForUpdate()->firstOrFail();
-                $newBalance = round((float) $lockedUser->balance + (float) $lockedTx->amount, 2);
+                $newBalance = round((float) $lockedUser->balance + $creditedAmount, 2);
 
                 $lockedUser->balance = $newBalance;
                 $lockedUser->save();
 
                 $lockedTx->update([
+                    'amount' => $creditedAmount,
                     'status' => WalletTransactionStatus::POSTED,
                     'balance_after' => $newBalance,
                     'verified_by' => $admin->id,
@@ -189,7 +195,7 @@ class WalletService
                 if ($proof) {
                     $proof->update([
                         'status' => PaymentProofStatus::APPROVED,
-                        'amount_received' => $lockedTx->amount,
+                        'amount_received' => $creditedAmount,
                         'reviewed_by' => $admin->id,
                         'reviewed_at' => now('UTC'),
                     ]);
@@ -215,6 +221,7 @@ class WalletService
                 if ($proof) {
                     $proof->update([
                         'status' => PaymentProofStatus::REJECTED,
+                        'amount_received' => $amountReceived,
                         'rejection_reason' => $reason ?? 'Bukti top-up tidak valid.',
                         'reviewed_by' => $admin->id,
                         'reviewed_at' => now('UTC'),

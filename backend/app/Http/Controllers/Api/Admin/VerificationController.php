@@ -13,7 +13,7 @@ use App\Services\Wallet\WalletService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class VerificationController extends Controller
 {
@@ -23,7 +23,7 @@ class VerificationController extends Controller
     ) {}
 
     /**
-     * GET /admin/verifications/orders (urut FIFO tenggat terdekat).
+     * GET /admin/verifications (urut FIFO tenggat terdekat).
      */
     public function ordersQueue(): JsonResponse
     {
@@ -52,11 +52,11 @@ class VerificationController extends Controller
     }
 
     /**
-     * GET /admin/verifications/topups (urut FIFO pengajuan terlama).
+     * GET /admin/topups (urut FIFO pengajuan terlama).
      */
     public function topupsQueue(): JsonResponse
     {
-        $topups = WalletTransaction::with(['user:id,name,email', 'paymentProof'])
+        $topups = WalletTransaction::with(['user:id,name,email', 'paymentProofs'])
             ->where('type', WalletTransactionType::TOPUP)
             ->where('status', WalletTransactionStatus::PENDING)
             ->orderBy('created_at', 'ASC')
@@ -79,7 +79,7 @@ class VerificationController extends Controller
     /**
      * GET /admin/proofs/{id}/image — Stream gambar/PDF privat khusus Admin terautentikasi.
      */
-   public function streamImage(int $id): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    public function streamImage(int $id): BinaryFileResponse
     {
         $proof = PaymentProof::findOrFail($id);
 
@@ -91,10 +91,62 @@ class VerificationController extends Controller
     }
 
     /**
-     * POST /admin/verifications/orders/{proofId} — Approve atau Reject bukti order.
+     * POST /admin/verifications/{proofId}/approve
+     */
+    public function approveOrder(Request $request, int $proofId): JsonResponse
+    {
+        $validated = $request->validate([
+            'amount_received' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $proof = PaymentProof::findOrFail($proofId);
+
+        $result = $this->verificationService->verifyOrderProof(
+            $proof,
+            $request->user(),
+            [
+                'action' => 'approve',
+                'amount_received' => $validated['amount_received'],
+            ]
+        );
+
+        return $this->formatOrderVerificationResponse($result);
+    }
+
+    /**
+     * POST /admin/verifications/{proofId}/reject
+     */
+    public function rejectOrder(Request $request, int $proofId): JsonResponse
+    {
+        $validated = $request->validate([
+            'rejection_reason' => ['required', 'string', 'max:255'],
+            'amount_received' => ['nullable', 'numeric', 'min:0'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $proof = PaymentProof::findOrFail($proofId);
+
+        $result = $this->verificationService->verifyOrderProof(
+            $proof,
+            $request->user(),
+            [
+                'action' => 'reject',
+                'rejection_reason' => $validated['rejection_reason'],
+                'amount_received' => $validated['amount_received'] ?? 0,
+                'note' => $validated['note'] ?? null,
+            ]
+        );
+
+        return $this->formatOrderVerificationResponse($result);
+    }
+
+    /**
+     * POST /admin/verifications/orders/{proofId} (Backward compatibility)
      */
     public function verifyOrder(Request $request, int $proofId): JsonResponse
     {
+        $request->merge(['action' => strtolower((string) $request->input('action'))]);
+
         $validated = $request->validate([
             'action' => ['required', 'in:approve,reject'],
             'amount_received' => ['nullable', 'numeric', 'min:0'],
@@ -110,6 +162,47 @@ class VerificationController extends Controller
             $validated
         );
 
+        return $this->formatOrderVerificationResponse($result);
+    }
+
+    /**
+     * POST /admin/topups/{walletTxId}/verify — Approve atau Reject top-up saldo.
+     */
+    public function verifyTopup(Request $request, int $walletTxId): JsonResponse
+    {
+        $request->merge(['action' => strtolower((string) $request->input('action'))]);
+
+        $validated = $request->validate([
+            'action' => ['required', 'in:approve,reject'],
+            'amount_received' => ['nullable', 'numeric', 'min:0'],
+            'rejection_reason' => ['required_if:action,reject', 'nullable', 'string', 'max:255'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $tx = WalletTransaction::findOrFail($walletTxId);
+        $approve = $validated['action'] === 'approve';
+        $reason = $validated['rejection_reason'] ?? $validated['reason'] ?? null;
+        $amountReceived = isset($validated['amount_received']) ? (float) $validated['amount_received'] : null;
+
+        $updatedTx = $this->walletService->verifyTopup(
+            $tx,
+            $request->user(),
+            $approve,
+            $reason,
+            $amountReceived
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $approve ? 'Top-up saldo berhasil disetujui.' : 'Pengajuan top-up ditolak.',
+            'data' => $updatedTx,
+            'meta' => null,
+            'server_time' => now('UTC')->toIso8601ZuluString(),
+        ]);
+    }
+
+    protected function formatOrderVerificationResponse(array $result): JsonResponse
+    {
         $order = $result['order'];
         $group = $result['group'];
 
@@ -134,35 +227,6 @@ class VerificationController extends Controller
             'status' => 'success',
             'message' => $result['message'],
             'data' => $data,
-            'meta' => null,
-            'server_time' => now('UTC')->toIso8601ZuluString(),
-        ]);
-    }
-
-    /**
-     * POST /admin/verifications/topups/{txId} — Approve atau Reject top-up saldo.
-     */
-    public function verifyTopup(Request $request, int $txId): JsonResponse
-    {
-        $validated = $request->validate([
-            'action' => ['required', 'in:approve,reject'],
-            'reason' => ['required_if:action,reject', 'nullable', 'string', 'max:255'],
-        ]);
-
-        $tx = WalletTransaction::findOrFail($txId);
-        $approve = $validated['action'] === 'approve';
-
-        $updatedTx = $this->walletService->verifyTopup(
-            $tx,
-            $request->user(),
-            $approve,
-            $validated['reason'] ?? null
-        );
-
-        return response()->json([
-            'status' => 'success',
-            'message' => $approve ? 'Top-up saldo berhasil disetujui.' : 'Pengajuan top-up ditolak.',
-            'data' => $updatedTx,
             'meta' => null,
             'server_time' => now('UTC')->toIso8601ZuluString(),
         ]);
