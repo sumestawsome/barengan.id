@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { ChevronDown, ChevronUp, Clock, Layers, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import {
   Badge,
@@ -15,7 +16,9 @@ import {
 } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
+import { useAuth } from '@/context/AuthContext';
 import { useProductDetail, useRequestGroupMutation } from '@/features/catalog/hooks';
+import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
 import { cn } from '@/lib/cn';
 
 function formatRupiah(amount) {
@@ -26,6 +29,8 @@ function formatRupiah(amount) {
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const setPendingIntent = useGuestCheckoutStore((s) => s.setPendingIntent);
 
   const {
     data: product,
@@ -98,22 +103,48 @@ export default function ProductDetailPage() {
   };
 
   const openRequestModal = () => {
+    if (!isAuthenticated) {
+      const returnUrl = `/checkout?product=${encodeURIComponent(product.slug)}&plan=${selectedPlan.id}&mode=REQUEST`;
+      setPendingIntent({
+        intentMode: 'REQUEST',
+        productSlug: product.slug,
+        planId: selectedPlan.id,
+        groupId: null,
+        returnUrl,
+      });
+      toast.error('Silakan login terlebih dahulu untuk mengajukan grup baru.');
+      navigate('/login');
+      return;
+    }
+
     setRequestFeedback('');
     setRequestError('');
     setIsRequestModalOpen(true);
   };
 
   const handleJoinGroup = (group) => {
-    navigate(
-      `/checkout?product=${encodeURIComponent(product.slug)}&plan=${selectedPlan.id}&group=${group.id}`,
-      {
-        state: {
-          product,
-          plan: selectedPlan,
-          group,
-        },
-      }
-    );
+    const checkoutUrl = `/checkout?product=${encodeURIComponent(product.slug)}&plan=${selectedPlan.id}&group=${group.id}&mode=JOIN`;
+
+    if (!isAuthenticated) {
+      setPendingIntent({
+        intentMode: 'JOIN',
+        productSlug: product.slug,
+        planId: selectedPlan.id,
+        groupId: group.id,
+        returnUrl: checkoutUrl,
+      });
+      toast.error('Silakan login terlebih dahulu untuk mengamankan slot.');
+      navigate('/login');
+      return;
+    }
+
+    navigate(checkoutUrl, {
+      state: {
+        product,
+        plan: selectedPlan,
+        group,
+      },
+    });
   };
 
   const handleConfirmRequestGroup = async () => {

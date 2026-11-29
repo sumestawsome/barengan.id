@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, FormField, Input, PasswordInput } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const { login } = useAuth();
+  const returnUrl = useGuestCheckoutStore((s) => s.returnUrl);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -16,6 +18,10 @@ export default function LoginPage() {
     const role = userData?.role || userData?.user?.role;
     if (role === 'admin') {
       navigate('/admin', { replace: true });
+      return;
+    }
+    if (returnUrl) {
+      navigate(returnUrl, { replace: true });
       return;
     }
     navigate('/', { replace: true });
