@@ -41,18 +41,24 @@ class FakeAiClient implements AiClient
 
     private function buildProductDraftJson(string $userPrompt): string
     {
-        $rawTitle = trim(preg_replace('/\s+/', ' ', strip_tags($userPrompt)) ?? '');
-        $productName = $rawTitle !== '' && mb_strlen($rawTitle) <= 50
+        $extractedPrompt = $userPrompt;
+        if (preg_match('/Instruksi Admin:\s*(.+?)(?:\R|$)/u', $userPrompt, $matches) === 1) {
+            $extractedPrompt = $matches[1];
+        }
+
+        $rawTitle = trim(preg_replace('/\s+/', ' ', strip_tags($extractedPrompt)) ?? '');
+        $productName = $rawTitle !== '' && mb_strlen($rawTitle) <= 38
             ? Str::title($rawTitle)
             : 'Layanan Digital Patungan';
 
         $slug = Str::slug($productName) ?: 'layanan-digital-patungan';
+        $metaTitle = mb_substr("Patungan {$productName} | Barengan.id", 0, 60);
 
         $draft = [
             'name' => $productName,
             'slug' => $slug,
-            'short_description' => "Patungan resmi {$productName} dengan slot terkunci aman dan transparansi kuota real-time.",
-            'description' => "{$productName} memudahkan pengguna menikmati layanan digital premium secara hemat melalui sistem reservation-based group buying Barengan.id. Slot langsung dikunci saat checkout dan kredensial dikelola aman.",
+            'short_description' => mb_substr("Patungan resmi {$productName} dengan slot terkunci aman dan transparansi kuota real-time.", 0, 180),
+            'description' => "## {$productName}\n\n{$productName} memudahkan pengguna menikmati layanan digital premium secara hemat melalui sistem reservation-based group buying Barengan.id. Slot langsung dikunci saat checkout dan kredensial dikelola aman.",
             'usage_guide' => "1. Selesaikan pembayaran hingga status order menjadi PAID.\n2. Tunggu grup penuh dan admin mengaktifkan layanan.\n3. Buka menu Credential Vault di akunmu untuk melihat panduan akses atau tautan undangan.",
             'faqs' => [
                 [
@@ -68,8 +74,8 @@ class FakeAiClient implements AiClient
                     'answer' => 'Pembatalan mandiri hanya tersedia saat pesanan masih menunggu pembayaran atau revisi bukti bayar. Pesanan yang sudah lunas menjaga progres anggota grup lain.',
                 ],
             ],
-            'meta_title' => "Patungan {$productName} Aman & Terjadwal — Barengan.id",
-            'meta_description' => "Gabung patungan {$productName} di Barengan.id dengan penguncian slot atomik dan garansi auto-refund 100% ke saldo dompet.",
+            'meta_title' => $metaTitle,
+            'meta_description' => mb_substr("Gabung patungan {$productName} di Barengan.id dengan penguncian slot atomik dan garansi auto-refund 100% ke saldo dompet.", 0, 160),
         ];
 
         return json_encode($draft, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
