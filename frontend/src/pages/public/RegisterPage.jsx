@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, FormField, Input, PasswordInput } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
 import apiClient, { TOKEN_STORAGE_KEY } from '@/lib/apiClient';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
   const { refreshMe } = useAuth();
+  const returnUrl = useGuestCheckoutStore((s) => s.returnUrl);
 
   const [name, setName] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
@@ -20,6 +22,10 @@ export default function RegisterPage() {
     const role = userData?.role || userData?.user?.role;
     if (role === 'admin') {
       navigate('/admin', { replace: true });
+      return;
+    }
+    if (returnUrl) {
+      navigate(returnUrl, { replace: true });
       return;
     }
     navigate('/', { replace: true });

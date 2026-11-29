@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import { AlertCircle, CheckCircle2, ShieldAlert, Wallet } from 'lucide-react';
 import {
   Badge,
@@ -104,18 +105,14 @@ export default function CheckoutPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [formError, setFormError] = useState('');
-  const [toastMessage, setToastMessage] = useState('');
 
-  useEffect(() => {
-    if (!isWalletEnough && paymentMethod === 'WALLET') {
-      setPaymentMethod('BANK_TRANSFER');
-    }
-  }, [isWalletEnough, paymentMethod]);
+  const activePaymentMethod =
+    !isWalletEnough && paymentMethod === 'WALLET' ? 'BANK_TRANSFER' : paymentMethod;
 
   const checkoutMutation = useMutation({
     mutationFn: async (payload) => {
       const endpoint =
-        activeMode === 'REQUEST' ? '/orders/request-group' : '/orders/checkout';
+        activeMode === 'REQUEST' ? '/groups/request' : '/checkout';
       const response = await apiClient.post(endpoint, payload);
       return response?.data?.data ?? response?.data;
     },
@@ -129,7 +126,7 @@ export default function CheckoutPage() {
       const orderId =
         data?.order?.id ?? data?.order_id ?? data?.id ?? data?.data?.id;
 
-      if (paymentMethod === 'BANK_TRANSFER') {
+      if (activePaymentMethod === 'BANK_TRANSFER') {
         navigate(orderId ? `/payment/${orderId}` : '/orders');
       } else {
         navigate(orderId ? `/dashboard/orders/${orderId}` : '/dashboard/orders');
@@ -142,7 +139,7 @@ export default function CheckoutPage() {
           err?.response?.data?.message ||
           'Slot pada grup ini baru saja penuh. Silakan pilih grup lain atau ajukan grup baru.';
         setFormError(msg);
-        setToastMessage(msg);
+        toast.error(msg);
         refetchProduct();
         return;
       }
@@ -152,14 +149,13 @@ export default function CheckoutPage() {
         err?.message ||
         'Gagal memproses checkout. Silakan coba lagi.';
       setFormError(msg);
-      setToastMessage(msg);
+      toast.error(msg);
     },
   });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
-    setToastMessage('');
 
     if (!selectedPlan) {
       setFormError('Paket langganan tidak ditemukan.');
@@ -182,7 +178,7 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (paymentMethod === 'WALLET' && !isWalletEnough) {
+    if (activePaymentMethod === 'WALLET' && !isWalletEnough) {
       setFormError('Saldo dompet tidak mencukupi untuk harga paket ini.');
       return;
     }
@@ -197,8 +193,9 @@ export default function CheckoutPage() {
     const payload = {
       product_slug: product.slug,
       plan_id: selectedPlan.id,
-      payment_method: paymentMethod,
+      payment_method: activePaymentMethod,
       terms_accepted: true,
+      idempotency_key: crypto.randomUUID(),
     };
 
     if (activeMode === 'JOIN' && selectedGroup) {
@@ -246,16 +243,6 @@ export default function CheckoutPage() {
 
   return (
     <PageContainer className="space-y-6 py-6">
-      {toastMessage ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-          <span>{toastMessage}</span>
-        </div>
-      ) : null}
-
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
@@ -305,7 +292,7 @@ export default function CheckoutPage() {
                 onClick={() => setPaymentMethod('BANK_TRANSFER')}
                 className={cn(
                   'rounded-xl border p-4 text-left transition-colors',
-                  paymentMethod === 'BANK_TRANSFER'
+                  activePaymentMethod === 'BANK_TRANSFER'
                     ? 'border-[#023E8A] bg-blue-50/40 ring-2 ring-[#023E8A]/15'
                     : 'border-slate-200 bg-white hover:border-slate-300'
                 )}
@@ -314,7 +301,7 @@ export default function CheckoutPage() {
                   <span className="text-sm font-semibold text-slate-900">
                     Transfer Bank Manual
                   </span>
-                  {paymentMethod === 'BANK_TRANSFER' ? (
+                  {activePaymentMethod === 'BANK_TRANSFER' ? (
                     <CheckCircle2 className="h-4 w-4 text-[#023E8A]" />
                   ) : null}
                 </div>
@@ -331,7 +318,7 @@ export default function CheckoutPage() {
                   'rounded-xl border p-4 text-left transition-colors',
                   !isWalletEnough
                     ? 'cursor-not-allowed border-slate-200 bg-slate-50 opacity-60'
-                    : paymentMethod === 'WALLET'
+                    : activePaymentMethod === 'WALLET'
                     ? 'border-[#023E8A] bg-blue-50/40 ring-2 ring-[#023E8A]/15'
                     : 'border-slate-200 bg-white hover:border-slate-300'
                 )}
@@ -341,7 +328,7 @@ export default function CheckoutPage() {
                     <Wallet className="h-4 w-4 text-[#023E8A]" />
                     Saldo Dompet
                   </span>
-                  {paymentMethod === 'WALLET' ? (
+                  {activePaymentMethod === 'WALLET' ? (
                     <CheckCircle2 className="h-4 w-4 text-[#023E8A]" />
                   ) : null}
                 </div>
@@ -381,8 +368,9 @@ export default function CheckoutPage() {
           </Card>
 
           {formError ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-medium text-red-700">
-              {formError}
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-medium text-red-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <span>{formError}</span>
             </div>
           ) : null}
         </div>

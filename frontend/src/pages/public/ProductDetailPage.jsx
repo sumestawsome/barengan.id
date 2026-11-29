@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { ChevronDown, ChevronUp, Clock, Layers, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import {
   Badge,
@@ -111,6 +112,7 @@ export default function ProductDetailPage() {
         groupId: null,
         returnUrl,
       });
+      toast.error('Silakan login terlebih dahulu untuk mengajukan grup baru.');
       navigate('/login');
       return;
     }
@@ -131,6 +133,7 @@ export default function ProductDetailPage() {
         groupId: group.id,
         returnUrl: checkoutUrl,
       });
+      toast.error('Silakan login terlebih dahulu untuk mengamankan slot.');
       navigate('/login');
       return;
     }
