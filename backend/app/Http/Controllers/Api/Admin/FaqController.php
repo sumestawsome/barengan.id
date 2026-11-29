@@ -37,14 +37,14 @@ class FaqController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'product_id' => ['nullable', 'integer', 'exists:products,id'],
             'question' => ['required', 'string', 'max:255'],
             'answer' => ['required', 'string'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
         ]);
 
         $faq = Faq::create([
-            'product_id' => $validated['product_id'],
+            'product_id' => $validated['product_id'] ?? null,
             'question' => $validated['question'],
             'answer' => $validated['answer'],
             'sort_order' => $validated['sort_order'] ?? 0,
@@ -77,7 +77,7 @@ class FaqController extends Controller
     public function update(Request $request, Faq $faq): JsonResponse
     {
         $validated = $request->validate([
-            'product_id' => ['sometimes', 'required', 'integer', 'exists:products,id'],
+            'product_id' => ['sometimes', 'nullable', 'integer', 'exists:products,id'],
             'question' => ['sometimes', 'required', 'string', 'max:255'],
             'answer' => ['sometimes', 'required', 'string'],
             'sort_order' => ['sometimes', 'integer', 'min:0'],
