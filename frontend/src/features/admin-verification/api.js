@@ -38,17 +38,23 @@ export async function rejectOrderVerification(id, payload) {
 }
 
 export async function fetchTopupVerificationQueue(params = {}) {
-  const res = await apiClient.get('/admin/topup-verifications', { params });
+  const res = await apiClient.get('/admin/topups', { params });
   return unwrapCollection(res);
 }
 
-export async function approveTopupVerification(id, payload) {
-  const res = await apiClient.post(`/admin/topup-verifications/${id}/approve`, payload);
+export async function approveTopupVerification(id, payload = {}) {
+  const res = await apiClient.post(`/admin/topups/${id}/verify`, {
+    action: 'APPROVE',
+    ...payload,
+  });
   return unwrapObject(res);
 }
 
-export async function rejectTopupVerification(id, payload) {
-  const res = await apiClient.post(`/admin/topup-verifications/${id}/reject`, payload);
+export async function rejectTopupVerification(id, payload = {}) {
+  const res = await apiClient.post(`/admin/topups/${id}/verify`, {
+    action: 'REJECT',
+    ...payload,
+  });
   return unwrapObject(res);
 }
 

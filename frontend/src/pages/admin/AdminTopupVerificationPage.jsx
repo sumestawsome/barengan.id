@@ -1,4 +1,5 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import Alert from '@/components/ui/Alert';
 import Button from '@/components/ui/Button';
 import Card, { CardBody } from '@/components/ui/Card';
@@ -81,6 +82,8 @@ export default function AdminTopupVerificationPage() {
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectReason, setRejectReason] = useState('Foto Buram');
   const [moneyAlreadyReceived, setMoneyAlreadyReceived] = useState(false);
+  const [rejectAmountReceived, setRejectAmountReceived] = useState('');
+  const [rejectNote, setRejectNote] = useState('');
 
   const sortedQueue = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -203,25 +206,46 @@ export default function AdminTopupVerificationPage() {
     setRejectTarget(item);
     setRejectReason('Foto Buram');
     setMoneyAlreadyReceived(false);
+    setRejectAmountReceived('');
+    setRejectNote('');
   }
 
   function handleCloseReject() {
     setRejectTarget(null);
     setRejectReason('Foto Buram');
     setMoneyAlreadyReceived(false);
+    setRejectAmountReceived('');
+    setRejectNote('');
   }
 
   async function handleSubmitReject(event) {
     event.preventDefault();
     if (!rejectTarget) return;
 
+    const numericReceived = moneyAlreadyReceived
+      ? Number(rejectAmountReceived)
+      : 0;
+    if (
+      moneyAlreadyReceived &&
+      (Number.isNaN(numericReceived) || numericReceived <= 0)
+    ) {
+      return;
+    }
+
     try {
+      const payload = {
+        rejection_reason: rejectReason,
+        reason: rejectReason,
+        amount_received: numericReceived,
+        money_already_received: Boolean(moneyAlreadyReceived),
+      };
+      if (rejectNote.trim()) {
+        payload.note = rejectNote.trim();
+      }
+
       await rejectMutation.mutateAsync({
         id: rejectTarget.id,
-        payload: {
-          reason: rejectReason,
-          money_already_received: Boolean(moneyAlreadyReceived),
-        },
+        payload,
       });
       handleCloseReject();
     } catch (err) {
@@ -237,7 +261,7 @@ export default function AdminTopupVerificationPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Antrean Verifikasi Top-Up Saldo (FIFO)
@@ -247,12 +271,20 @@ export default function AdminTopupVerificationPage() {
           </p>
         </div>
 
-        <div className="w-full sm:w-72">
-          <Input
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Cari kode top-up, nama, atau email..."
-          />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Link
+            to="/admin/verifications"
+            className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-[#023E8A] hover:bg-slate-50"
+          >
+            Antrean Pembayaran Order
+          </Link>
+          <div className="w-full sm:w-72">
+            <Input
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Cari kode top-up, nama, atau email..."
+            />
+          </div>
         </div>
       </div>
 
@@ -493,11 +525,42 @@ export default function AdminTopupVerificationPage() {
             <input
               type="checkbox"
               checked={Boolean(moneyAlreadyReceived)}
-              onChange={(event) => setMoneyAlreadyReceived(event.target.checked)}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                setMoneyAlreadyReceived(checked);
+                if (!checked) {
+                  setRejectAmountReceived('');
+                }
+              }}
               className="h-4 w-4 rounded border-slate-300 text-[#023E8A] focus:ring-[#023E8A]"
             />
             <span>Uang kurang telanjur masuk rekening?</span>
           </label>
+
+          {moneyAlreadyReceived && (
+            <FormField
+              label="Nominal Masuk Rekening (Rp)"
+              hint="Nominal ini akan dicatat ke saldo customer sebagai PAYMENT_CREDIT."
+            >
+              <Input
+                type="number"
+                min="1"
+                step="1"
+                required
+                value={rejectAmountReceived}
+                onChange={(event) => setRejectAmountReceived(event.target.value)}
+                placeholder="Contoh: 20000"
+              />
+            </FormField>
+          )}
+
+          <FormField label="Catatan Admin (Opsional)">
+            <Input
+              value={rejectNote}
+              onChange={(event) => setRejectNote(event.target.value)}
+              placeholder="Contoh: Transfer masuk Rp 20.000, kurang Rp 5.000."
+            />
+          </FormField>
 
           <div className="flex justify-end gap-2">
             <Button
