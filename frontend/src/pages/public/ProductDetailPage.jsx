@@ -7,6 +7,7 @@ import {
   Card,
   Countdown,
   EmptyState,
+  Input,
   Modal,
   ProgressBar,
   Skeleton,
@@ -30,6 +31,7 @@ export default function ProductDetailPage() {
     data: product,
     isLoading,
     isError,
+    error,
     refetch,
   } = useProductDetail(slug);
 
@@ -43,7 +45,9 @@ export default function ProductDetailPage() {
   const [selectedPlanId, setSelectedPlanId] = useState(null);
   const [openFaqIds, setOpenFaqIds] = useState([]);
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
   const [requestFeedback, setRequestFeedback] = useState('');
+  const [requestError, setRequestError] = useState('');
 
   useEffect(() => {
     if (plans.length > 0) {
@@ -93,32 +97,52 @@ export default function ProductDetailPage() {
     );
   };
 
+  const openRequestModal = () => {
+    setRequestFeedback('');
+    setRequestError('');
+    setIsRequestModalOpen(true);
+  };
+
   const handleJoinGroup = (group) => {
-    navigate(`/checkout?product=${encodeURIComponent(product.slug)}&plan=${selectedPlan.id}&group=${group.id}`, {
-      state: {
-        product,
-        plan: selectedPlan,
-        group,
-      },
-    });
+    navigate(
+      `/checkout?product=${encodeURIComponent(product.slug)}&plan=${selectedPlan.id}&group=${group.id}`,
+      {
+        state: {
+          product,
+          plan: selectedPlan,
+          group,
+        },
+      }
+    );
   };
 
   const handleConfirmRequestGroup = async () => {
     if (!product || !selectedPlan) return;
     setRequestFeedback('');
+    setRequestError('');
+
+    if (accessType === 'INVITE' && !inviteEmail.trim()) {
+      setRequestError('Masukkan email undangan (invite_email) untuk paket bertipe INVITE.');
+      return;
+    }
+
     try {
       const res = await requestGroupMutation.mutateAsync({
-        productId: product.id,
         planId: selectedPlan.id,
+        paymentMethod: 'WALLET',
+        termsAccepted: true,
+        inviteEmail: accessType === 'INVITE' ? inviteEmail.trim() : undefined,
       });
       setRequestFeedback(
-        res?.message || 'Request grup baru berhasil dikirim. Menunggu grup terbuka.'
+        res?.message || 'Request grup baru berhasil dikirim.'
       );
+      setInviteEmail('');
       await refetch();
     } catch (err) {
-      setRequestFeedback(
+      setRequestError(
         err?.response?.data?.message ||
-          'Gagal mengirim request grup baru. Silakan coba lagi.'
+          err?.message ||
+          'Gagal mengirim request grup baru.'
       );
     }
   };
@@ -136,13 +160,21 @@ export default function ProductDetailPage() {
   }
 
   if (isError || !product) {
+    const errorDescription =
+      error?.response?.data?.message ||
+      error?.message ||
+      'Paket langganan yang kamu cari tidak tersedia atau terjadi gangguan saat memuat data.';
+
     return (
       <PageContainer className="py-10">
         <EmptyState
           title="Produk tidak ditemukan"
-          description="Paket langganan yang kamu cari tidak tersedia atau sudah tidak dipublikasikan."
-          actionLabel="Kembali ke Katalog"
-          onAction={() => navigate('/catalog')}
+          description={errorDescription}
+          action={
+            <Button type="button" onClick={() => navigate('/catalog')}>
+              Kembali ke Katalog
+            </Button>
+          }
         />
       </PageContainer>
     );
@@ -173,7 +205,7 @@ export default function ProductDetailPage() {
 
         <Card className="border border-slate-200 p-6 shadow-none">
           <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-            <div className="space-y-3 max-w-2xl">
+            <div className="max-w-2xl space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge>{accessType}</Badge>
                 {product.category?.name ? (
@@ -313,13 +345,7 @@ export default function ProductDetailPage() {
             </div>
 
             {shouldShowRequestGroupButton ? (
-              <Button
-                type="button"
-                onClick={() => {
-                  setRequestFeedback('');
-                  setIsRequestModalOpen(true);
-                }}
-              >
+              <Button type="button" onClick={openRequestModal}>
                 Request Grup Baru
               </Button>
             ) : null}
@@ -356,13 +382,7 @@ export default function ProductDetailPage() {
                 Ajukan pembuatan grup baru agar slot patungan dapat segera dibuka.
               </p>
               <div className="mt-4">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setRequestFeedback('');
-                    setIsRequestModalOpen(true);
-                  }}
-                >
+                <Button type="button" onClick={openRequestModal}>
                   Request Grup Baru
                 </Button>
               </div>
@@ -468,13 +488,7 @@ export default function ProductDetailPage() {
                     <p className="text-xs font-medium text-amber-900">
                       Semua grup OPEN saat ini sudah penuh. Kamu bisa mengajukan grup baru.
                     </p>
-                    <Button
-                      type="button"
-                      onClick={() => {
-                        setRequestFeedback('');
-                        setIsRequestModalOpen(true);
-                      }}
-                    >
+                    <Button type="button" onClick={openRequestModal}>
                       Request Grup Baru
                     </Button>
                   </div>
@@ -547,6 +561,26 @@ export default function ProductDetailPage() {
             .
           </p>
 
+          {accessType === 'INVITE' ? (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-slate-700">
+                Email Undangan (Invite Email)
+              </label>
+              <Input
+                type="email"
+                placeholder="nama@email.com"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+              />
+            </div>
+          ) : null}
+
+          {requestError ? (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+              {requestError}
+            </div>
+          ) : null}
+
           {requestFeedback ? (
             <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-[#023E8A]">
               {requestFeedback}
@@ -556,6 +590,7 @@ export default function ProductDetailPage() {
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"
+              variant="secondary"
               onClick={() => setIsRequestModalOpen(false)}
             >
               Tutup
