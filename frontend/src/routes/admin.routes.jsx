@@ -5,6 +5,8 @@ import AdminDashboardPage from '@/pages/admin/AdminDashboardPage';
 import AdminCategoriesPage from '@/pages/admin/AdminCategoriesPage';
 import AdminProductsPage from '@/pages/admin/AdminProductsPage';
 import AdminProductFormPage from '@/pages/admin/AdminProductFormPage';
+import AdminPlansPage from '@/pages/admin/AdminPlansPage';
+import AdminFaqsPage from '@/pages/admin/AdminFaqsPage';
 
 export const adminRoutes = [
   {
@@ -21,6 +23,8 @@ export const adminRoutes = [
       { path: 'products', element: <AdminProductsPage /> },
       { path: 'products/new', element: <AdminProductFormPage /> },
       { path: 'products/:id/edit', element: <AdminProductFormPage /> },
+      { path: 'plans', element: <AdminPlansPage /> },
+      { path: 'faqs', element: <AdminFaqsPage /> },
     ],
   },
 ];

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import Button from '../../components/ui/Button';
 import Card, { CardBody } from '../../components/ui/Card';
 import FormField from '../../components/ui/FormField';
@@ -6,11 +6,11 @@ import Input from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { useAdminUIStore } from '../../store/useAdminUIStore';
-
-const SEED_CATEGORIES = [
-  { id: 101, name: 'Streaming', slug: 'streaming', status: 'ACTIVE' },
-  { id: 102, name: 'Productivity', slug: 'productivity', status: 'ACTIVE' },
-];
+import {
+  useAdminCategories,
+  useCreateAdminCategory,
+  useUpdateAdminCategory,
+} from '../../features/admin-master/hooks';
 
 export default function AdminCategoriesPage() {
   const {
@@ -20,7 +20,10 @@ export default function AdminCategoriesPage() {
     closeCategoryModal,
   } = useAdminUIStore();
 
-  const [categoryList, setCategoryList] = useState(SEED_CATEGORIES);
+  const { data: categoryList = [], isLoading } = useAdminCategories();
+  const createCategory = useCreateAdminCategory();
+  const updateCategory = useUpdateAdminCategory();
+
   const [categoryName, setCategoryName] = useState('');
 
   const startCreateCategory = () => {
@@ -29,39 +32,32 @@ export default function AdminCategoriesPage() {
   };
 
   const startEditCategory = (item) => {
-    setCategoryName(item.name);
+    setCategoryName(item.name || '');
     openCategoryModal(item);
   };
 
-  const submitCategoryForm = (event) => {
+  const submitCategoryForm = async (event) => {
     event.preventDefault();
     const cleanedName = categoryName.trim();
     if (!cleanedName) return;
 
     const generatedSlug = cleanedName.toLowerCase().replace(/\s+/g, '-');
+    const payload = {
+      name: cleanedName,
+      slug: generatedSlug,
+      status: selectedCategory?.status || 'ACTIVE',
+    };
 
     if (selectedCategory) {
-      setCategoryList((current) =>
-        current.map((row) =>
-          row.id === selectedCategory.id
-            ? { ...row, name: cleanedName, slug: generatedSlug }
-            : row
-        )
-      );
+      await updateCategory.mutateAsync({ id: selectedCategory.id, payload });
     } else {
-      setCategoryList((current) => [
-        ...current,
-        {
-          id: Date.now(),
-          name: cleanedName,
-          slug: generatedSlug,
-          status: 'ACTIVE',
-        },
-      ]);
+      await createCategory.mutateAsync(payload);
     }
 
     closeCategoryModal();
   };
+
+  const isSaving = createCategory.isPending || updateCategory.isPending;
 
   return (
     <div className="space-y-6">
@@ -79,26 +75,30 @@ export default function AdminCategoriesPage() {
 
       <Card>
         <CardBody>
-          <div className="divide-y divide-slate-200">
-            {categoryList.map((row) => (
-              <div key={row.id} className="flex items-center justify-between py-3">
-                <div>
-                  <p className="font-medium text-slate-900">{row.name}</p>
-                  <p className="text-xs text-slate-500">/{row.slug}</p>
+          {isLoading ? (
+            <p className="py-4 text-sm text-slate-500">Memuat kategori...</p>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {categoryList.map((row) => (
+                <div key={row.id} className="flex items-center justify-between py-3">
+                  <div>
+                    <p className="font-medium text-slate-900">{row.name}</p>
+                    <p className="text-xs text-slate-500">/{row.slug}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <StatusBadge status={row.status || 'ACTIVE'} />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => startEditCategory(row)}
+                    >
+                      Edit
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <StatusBadge status={row.status} />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => startEditCategory(row)}
-                  >
-                    Edit
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </CardBody>
       </Card>
 
@@ -124,7 +124,9 @@ export default function AdminCategoriesPage() {
             >
               Batal
             </Button>
-            <Button type="submit">Simpan</Button>
+            <Button type="submit" disabled={isSaving}>
+              {isSaving ? 'Menyimpan...' : 'Simpan'}
+            </Button>
           </div>
         </form>
       </Modal>

@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+﻿import { create } from 'zustand';
 
 const useAdminUIStore = create((set) => ({
   isSidebarExpanded: true,
@@ -6,6 +6,10 @@ const useAdminUIStore = create((set) => ({
   keywordFilter: '',
   isCategoryModalOpen: false,
   selectedCategory: null,
+
+  sidebarCollapsed: false,
+  activeVerificationTab: 'all',
+  groupStatusFilter: 'all',
 
   setSidebarExpanded: (isSidebarExpanded) => set({ isSidebarExpanded }),
   toggleSidebarExpanded: () =>
@@ -17,6 +21,19 @@ const useAdminUIStore = create((set) => ({
     set({ isCategoryModalOpen: true, selectedCategory: category }),
   closeCategoryModal: () =>
     set({ isCategoryModalOpen: false, selectedCategory: null }),
+
+  setSidebarCollapsed: (collapsed) =>
+    set((state) => ({
+      sidebarCollapsed:
+        typeof collapsed === 'function'
+          ? collapsed(state.sidebarCollapsed)
+          : Boolean(collapsed),
+    })),
+  toggleSidebarCollapsed: () =>
+    set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+  setActiveVerificationTab: (activeVerificationTab) =>
+    set({ activeVerificationTab }),
+  setGroupStatusFilter: (groupStatusFilter) => set({ groupStatusFilter }),
 }));
 
 export { useAdminUIStore };
