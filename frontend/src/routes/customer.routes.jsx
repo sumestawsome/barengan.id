@@ -3,6 +3,7 @@ import { AuthLayout, CustomerLayout } from '@/components/layout';
 import { ProtectedPlaceholderPage } from '@/pages/placeholders/BasePlaceholders';
 import HomePage from '@/pages/public/HomePage';
 import CatalogPage from '@/pages/public/CatalogPage';
+import ProductDetailPage from '@/pages/public/ProductDetailPage';
 import LoginPage from '@/pages/public/LoginPage';
 import RegisterPage from '@/pages/public/RegisterPage';
 
@@ -13,7 +14,7 @@ export const customerRoutes = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'catalog', element: <CatalogPage /> },
-      { path: 'products/:slug', element: <CatalogPage /> },
+      { path: 'products/:slug', element: <ProductDetailPage /> },
       {
         path: 'checkout',
         element: (
