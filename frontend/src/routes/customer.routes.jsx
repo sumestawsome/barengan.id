@@ -5,6 +5,9 @@ import HomePage from '@/pages/public/HomePage';
 import CatalogPage from '@/pages/public/CatalogPage';
 import ProductDetailPage from '@/pages/public/ProductDetailPage';
 import CheckoutPage from '@/pages/customer/CheckoutPage';
+import PaymentPage from '@/pages/customer/PaymentPage';
+import OrdersPage from '@/pages/customer/OrdersPage';
+import OrderDetailPage from '@/pages/customer/OrderDetailPage';
 import LoginPage from '@/pages/public/LoginPage';
 import RegisterPage from '@/pages/public/RegisterPage';
 
@@ -28,7 +31,7 @@ export const customerRoutes = [
         path: 'payment/:orderId',
         element: (
           <ProtectedRoute>
-            <ProtectedPlaceholderPage title="Pembayaran Pesanan" />
+            <PaymentPage />
           </ProtectedRoute>
         ),
       },
@@ -36,7 +39,7 @@ export const customerRoutes = [
         path: 'orders',
         element: (
           <ProtectedRoute>
-            <ProtectedPlaceholderPage title="Pesanan & Grup Saya" />
+            <OrdersPage />
           </ProtectedRoute>
         ),
       },
@@ -52,7 +55,7 @@ export const customerRoutes = [
         path: 'dashboard/orders',
         element: (
           <ProtectedRoute>
-            <ProtectedPlaceholderPage title="Pesanan & Grup Saya" />
+            <OrdersPage />
           </ProtectedRoute>
         ),
       },
@@ -60,7 +63,7 @@ export const customerRoutes = [
         path: 'dashboard/orders/:id',
         element: (
           <ProtectedRoute>
-            <ProtectedPlaceholderPage title="Detail Pesanan" />
+            <OrderDetailPage />
           </ProtectedRoute>
         ),
       },
