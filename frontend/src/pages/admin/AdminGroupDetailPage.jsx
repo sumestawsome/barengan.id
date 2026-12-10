@@ -6,6 +6,7 @@ import Card, { CardBody } from '@/components/ui/Card';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import FormField from '@/components/ui/FormField';
 import Input from '@/components/ui/Input';
+import Modal from '@/components/ui/Modal';
 import StatusBadge from '@/components/ui/StatusBadge';
 import {
   useAdminGroupDetail,
@@ -20,6 +21,11 @@ function extractOrders(group) {
   if (Array.isArray(group?.members)) return group.members;
   if (Array.isArray(group?.participants)) return group.participants;
   return [];
+}
+
+function normalizeStatus(value, fallback = 'OPEN') {
+  const raw = value || fallback;
+  return String(raw).trim().toUpperCase();
 }
 
 function hasSavedSharedCredentials(group) {
@@ -37,16 +43,17 @@ function hasSavedSharedCredentials(group) {
 }
 
 function isOrderInviteSent(order) {
-  const invStatus = String(
-    order?.invite_status || order?.provisioning_status || ''
-  ).toUpperCase();
+  const invStatus = normalizeStatus(
+    order?.invite_status || order?.provisioning_status,
+    'PENDING'
+  );
   if (invStatus === 'SENT') return true;
   return Boolean(order?.invite_sent_at || order?.is_invite_sent);
 }
 
 export default function AdminGroupDetailPage() {
   const { id } = useParams();
-  const { data: group = {}, isLoading } = useAdminGroupDetail(id);
+  const { data: group = {}, isLoading, isError, error } = useAdminGroupDetail(id);
 
   const saveCredentialsMutation = useSaveGroupSharedCredentials(id);
   const markInviteSentMutation = useMarkGroupInviteSent(id);
@@ -59,21 +66,26 @@ export default function AdminGroupDetailPage() {
   const [notes, setNotes] = useState('');
   const [profileLabels, setProfileLabels] = useState({});
 
-  // State ConfirmDialog Aktivasi & Batal Darurat
+  // State ConfirmDialog Aktivasi & Modal Batal Darurat
   const [isActivateDialogOpen, setIsActivateDialogOpen] = useState(false);
-  const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState('');
 
-  const groupStatus = String(group?.status || '').toUpperCase();
-  const accessType = String(
-    group?.access_type || group?.plan?.access_type || 'SHARED_LOGIN'
-  ).toUpperCase();
+  const groupStatus = normalizeStatus(
+    group?.status || group?.group_status || group?.state,
+    'OPEN'
+  );
+  const accessType = normalizeStatus(
+    group?.access_type || group?.plan?.access_type,
+    'SHARED_LOGIN'
+  );
 
   const orders = useMemo(() => extractOrders(group), [group]);
 
   const paidOrders = useMemo(() => {
     return orders.filter((ord) => {
-      const st = String(ord?.status || '').toUpperCase();
+      const st = normalizeStatus(ord?.status || ord?.order_status, 'PENDING');
       return st === 'PAID' || st === 'ACTIVE' || st === 'PROVISIONING';
     });
   }, [orders]);
@@ -153,20 +165,31 @@ export default function AdminGroupDetailPage() {
     setIsActivateDialogOpen(false);
   }
 
-  function handleOpenCancelDialog() {
+  function handleOpenCancelModal() {
     setCancelReason('');
-    setIsCancelDialogOpen(true);
+    setCancelError('');
+    setIsCancelModalOpen(true);
   }
 
-  async function handleConfirmEmergencyCancel() {
+  function handleCloseCancelModal() {
+    setIsCancelModalOpen(false);
+    setCancelReason('');
+    setCancelError('');
+  }
+
+  async function handleSubmitEmergencyCancel(event) {
+    event.preventDefault();
     const trimmedReason = cancelReason.trim();
-    if (!trimmedReason) return;
+    if (!trimmedReason) {
+      setCancelError('Alasan pembatalan darurat wajib diisi.');
+      return;
+    }
+    setCancelError('');
 
     await cancelEmergencyMutation.mutateAsync({
       reason: trimmedReason,
     });
-    setIsCancelDialogOpen(false);
-    setCancelReason('');
+    handleCloseCancelModal();
   }
 
   if (isLoading) {
@@ -194,7 +217,7 @@ export default function AdminGroupDetailPage() {
             <h1 className="text-2xl font-bold text-slate-900">
               {group.name || group.group_code || `Detail Grup #${id}`}
             </h1>
-            <StatusBadge status={groupStatus || 'OPEN'} />
+            <StatusBadge status={groupStatus} />
             <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
               {accessType}
             </span>
@@ -223,13 +246,21 @@ export default function AdminGroupDetailPage() {
               variant="danger"
               className="shadow-none"
               disabled={cancelEmergencyMutation.isPending}
-              onClick={handleOpenCancelDialog}
+              onClick={handleOpenCancelModal}
             >
               Batalkan Grup Darurat
             </Button>
           )}
         </div>
       </div>
+
+      {isError && (
+        <Alert variant="danger" title="Gagal Memuat Detail Grup">
+          {error?.response?.data?.message ||
+            error?.message ||
+            'Terjadi kendala saat memuat detail grup.'}
+        </Alert>
+      )}
 
       {/* Info Status Kunci Aktivasi */}
       {groupStatus === 'WAITING_CREDENTIALS' && !canActivate && (
@@ -270,7 +301,7 @@ export default function AdminGroupDetailPage() {
 
                 <FormField label="Password Baru">
                   <Input
-                    type="text"
+                    type="password"
                     value={accountPassword}
                     onChange={(event) => setAccountPassword(event.target.value)}
                     placeholder={
@@ -450,29 +481,35 @@ export default function AdminGroupDetailPage() {
                     </td>
                   </tr>
                 ) : (
-                  orders.map((ord) => (
-                    <tr key={ord.id}>
-                      <td className="px-3 py-2.5 font-medium text-slate-900">
-                        {ord.order_code || `Order #${ord.id}`}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <p className="text-slate-900">
-                          {ord.user?.name || ord.customer_name || '-'}
-                        </p>
-                        {ord.user?.email && (
-                          <p className="text-xs text-slate-500">{ord.user.email}</p>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <StatusBadge status={ord.status || 'PENDING'} />
-                      </td>
-                      <td className="px-3 py-2.5 text-xs text-slate-700">
-                        {accessType === 'SHARED_LOGIN'
-                          ? ord.profile_label || '-'
-                          : ord.invite_email || ord.user?.email || '-'}
-                      </td>
-                    </tr>
-                  ))
+                  orders.map((ord) => {
+                    const ordStatus = normalizeStatus(
+                      ord?.status || ord?.order_status,
+                      'PENDING'
+                    );
+                    return (
+                      <tr key={ord.id}>
+                        <td className="px-3 py-2.5 font-medium text-slate-900">
+                          {ord.order_code || `Order #${ord.id}`}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <p className="text-slate-900">
+                            {ord.user?.name || ord.customer_name || '-'}
+                          </p>
+                          {ord.user?.email && (
+                            <p className="text-xs text-slate-500">{ord.user.email}</p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <StatusBadge status={ordStatus} />
+                        </td>
+                        <td className="px-3 py-2.5 text-xs text-slate-700">
+                          {accessType === 'SHARED_LOGIN'
+                            ? ord.profile_label || '-'
+                            : ord.invite_email || ord.user?.email || '-'}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -491,29 +528,58 @@ export default function AdminGroupDetailPage() {
         isLoading={activateGroupMutation.isPending}
       />
 
-      {/* ConfirmDialog Pembatalan Grup Darurat (Input Alasan Wajib) */}
-      <ConfirmDialog
-        isOpen={isCancelDialogOpen}
-        onClose={() => setIsCancelDialogOpen(false)}
-        onConfirm={handleConfirmEmergencyCancel}
+      {/* Modal Pembatalan Grup Darurat (Input Alasan Wajib) */}
+      <Modal
+        isOpen={isCancelModalOpen}
+        onClose={handleCloseCancelModal}
         title="Batalkan Grup Darurat (Auto-Refund)"
-        message="Pembatalan darurat akan membatalkan grup ini dan memicu proses auto-refund untuk seluruh peserta PAID. Masukkan alasan pembatalan:"
-        confirmLabel="Batalkan Grup Darurat"
-        variant="danger"
-        confirmDisabled={!cancelReason.trim()}
-        isLoading={cancelEmergencyMutation.isPending}
       >
-        <div className="mt-3">
+        <form onSubmit={handleSubmitEmergencyCancel} className="space-y-4">
+          <Alert variant="danger" title="Peringatan Pembatalan Darurat">
+            Pembatalan darurat akan membatalkan grup ini dan memicu proses auto-refund untuk seluruh peserta PAID.
+          </Alert>
+
+          {cancelError && (
+            <Alert variant="danger" title="Alasan Wajib Diisi">
+              {cancelError}
+            </Alert>
+          )}
+
           <FormField label="Alasan Pembatalan Darurat (Wajib)">
             <Input
               value={cancelReason}
-              onChange={(event) => setCancelReason(event.target.value)}
+              onChange={(event) => {
+                setCancelReason(event.target.value);
+                if (cancelError) setCancelError('');
+              }}
               placeholder="Contoh: Penyedia layanan menghentikan paket family secara mendadak."
               required
             />
           </FormField>
-        </div>
-      </ConfirmDialog>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="shadow-none"
+              onClick={handleCloseCancelModal}
+              disabled={cancelEmergencyMutation.isPending}
+            >
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              className="shadow-none"
+              disabled={!cancelReason.trim() || cancelEmergencyMutation.isPending}
+            >
+              {cancelEmergencyMutation.isPending
+                ? 'Membatalkan...'
+                : 'Konfirmasi Batal Darurat'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
