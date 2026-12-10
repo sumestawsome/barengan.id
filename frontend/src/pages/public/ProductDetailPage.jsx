@@ -1,6 +1,16 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Clock, Users } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Layers,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import {
   Badge,
   Button,
@@ -38,6 +48,7 @@ export default function ProductDetailPage() {
   } = useProductDetail(slug);
 
   const [selectedPlanId, setSelectedPlanId] = useState(null);
+  const [openFaqIds, setOpenFaqIds] = useState([]);
 
   const plans = useMemo(() => {
     const list = Array.isArray(product?.plans) ? product.plans : [];
@@ -57,6 +68,12 @@ export default function ProductDetailPage() {
     const groups = Array.isArray(activePlan?.groups) ? activePlan.groups : [];
     return groups.filter((group) => group.status === 'OPEN');
   }, [activePlan]);
+
+  const toggleFaq = (id) => {
+    setOpenFaqIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
 
   const handleAction = (mode, groupId = null) => {
     if (!product || !activePlan) return;
@@ -113,6 +130,8 @@ export default function ProductDetailPage() {
   }
 
   const accessType = activePlan?.access_type || product?.access_type || 'INVITE';
+  const categoryName = product.category?.name || product.category_name;
+  const faqs = Array.isArray(product.faqs) ? product.faqs : [];
 
   return (
     <PageContainer className="space-y-6 py-6">
@@ -123,59 +142,125 @@ export default function ProductDetailPage() {
           product.short_description ||
           `Gabung grup patungan ${product.name} dengan harga hemat.`
         }
+        ogImage={product.thumbnail_url}
+        image={product.thumbnail_url}
+        slug={product.slug}
       />
 
+      {/* Breadcrumb & Tombol Kembali */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => navigate('/catalog')}
-        >
-          <ArrowLeft className="mr-1.5 h-4 w-4" />
-          Kembali ke Katalog
-        </Button>
+        <div className="space-y-2">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex flex-wrap items-center gap-2 text-xs text-slate-500"
+          >
+            <Link to="/catalog" className="hover:text-[#023E8A] hover:underline">
+              Katalog
+            </Link>
+            <span>/</span>
+            <span>{categoryName || 'Langganan'}</span>
+            <span>/</span>
+            <span className="font-medium text-slate-800">{product.name}</span>
+          </nav>
+
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => navigate('/catalog')}
+          >
+            <ArrowLeft className="mr-1.5 h-4 w-4" />
+            Kembali ke Katalog
+          </Button>
+        </div>
         <Badge>{accessType}</Badge>
       </div>
 
+      {/* Header Produk + Thumbnail + Panduan */}
       <Card className="border border-slate-200 shadow-none">
-        <CardBody className="space-y-3 p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Heading level={1} className="text-2xl font-bold text-slate-900">
-              {product.name}
-            </Heading>
-            {product.category?.name || product.category_name ? (
-              <Text as="span" className="text-xs font-medium text-slate-500">
-                {product.category?.name || product.category_name}
-              </Text>
-            ) : null}
+        <CardBody className="space-y-5 p-6">
+          <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+            <div className="max-w-2xl space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge>{accessType}</Badge>
+                {categoryName ? (
+                  <span className="rounded-full bg-slate-100 px-3 py-0.5 text-xs font-medium text-slate-700">
+                    {categoryName}
+                  </span>
+                ) : null}
+                <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                  <Clock className="h-3.5 w-3.5" />
+                  Auto-refresh slot tiap 15 detik
+                </span>
+              </div>
+
+              <Heading as="h1" className="text-2xl font-bold text-slate-900 md:text-3xl">
+                {product.name}
+              </Heading>
+
+              {product.short_description ? (
+                <Text className="text-sm font-medium text-slate-700">
+                  {product.short_description}
+                </Text>
+              ) : null}
+
+              {product.description ? (
+                <Text className="text-sm leading-relaxed text-slate-600">
+                  {product.description}
+                </Text>
+              ) : null}
+            </div>
+
+            {product.thumbnail_url ? (
+              <img
+                src={product.thumbnail_url}
+                alt={product.name}
+                className="h-28 w-28 shrink-0 rounded-xl border border-slate-200 object-cover"
+              />
+            ) : (
+              <div
+                aria-label="Placeholder thumbnail produk"
+                className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-[#023E8A]"
+              >
+                <Layers className="h-8 w-8" />
+              </div>
+            )}
           </div>
 
-          {product.short_description ? (
-            <Text className="text-sm text-slate-700">{product.short_description}</Text>
-          ) : null}
-
-          {product.description ? (
-            <Text className="text-sm leading-relaxed text-slate-600">
-              {product.description}
-            </Text>
-          ) : null}
-
-          {product.usage_guide ? (
+          {/* Panduan Penggunaan & Tipe Akses */}
+          <div className="grid gap-4 border-t border-slate-100 pt-5 md:grid-cols-2">
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-              <Heading level={2} className="text-sm font-semibold text-slate-900">
-                Panduan Penggunaan
-              </Heading>
-              <Text className="mt-1 whitespace-pre-line text-xs text-slate-600">
-                {product.usage_guide}
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <ShieldCheck className="h-4 w-4 text-[#023E8A]" />
+                <Heading as="h2" className="text-sm font-semibold text-slate-900">
+                  Tipe Akses: {accessType}
+                </Heading>
+              </div>
+              <Text className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                {accessType === 'INVITE'
+                  ? 'Akses diberikan melalui undangan resmi ke akun/email peserta setelah kuota grup terpenuhi dan paket diaktifkan.'
+                  : 'Akses diberikan melalui kredensial bersama di Credential Vault dengan aturan penggunaan slot/profil yang jelas.'}
               </Text>
             </div>
-          ) : null}
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <Sparkles className="h-4 w-4 text-[#023E8A]" />
+                <Heading as="h2" className="text-sm font-semibold text-slate-900">
+                  Panduan Penggunaan (Usage Guide)
+                </Heading>
+              </div>
+              <Text className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-600">
+                {product.usage_guide ||
+                  'Setelah pembayaran dikonfirmasi dan grup aktif, kredensial atau undangan tersedia di menu Credential Vault.'}
+              </Text>
+            </div>
+          </div>
         </CardBody>
       </Card>
 
       {/* Pilihan Paket */}
       <div className="space-y-3">
-        <Heading level={2} className="text-lg font-bold text-slate-900">
+        <Heading as="h2" className="text-lg font-bold text-slate-900">
           Pilih Paket Langganan
         </Heading>
 
@@ -198,7 +283,7 @@ export default function ProductDetailPage() {
                   <CardBody className="flex h-full flex-col justify-between gap-4 p-5">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <Heading level={3} className="text-base font-semibold text-slate-900">
+                        <Heading as="h3" className="text-base font-semibold text-slate-900">
                           {plan.name || `${plan.duration_days || 30} Hari`}
                         </Heading>
                         <Badge>{plan.access_type || accessType}</Badge>
@@ -244,7 +329,7 @@ export default function ProductDetailPage() {
       {activePlan ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Heading level={2} className="text-lg font-bold text-slate-900">
+            <Heading as="h2" className="text-lg font-bold text-slate-900">
               Grup Patungan Terbuka (OPEN)
             </Heading>
             <Button
@@ -255,6 +340,29 @@ export default function ProductDetailPage() {
               Ajukan Grup Baru
             </Button>
           </div>
+
+          {/* Legenda Status Slot */}
+          <Card className="border border-slate-200 shadow-none">
+            <CardBody className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-xs">
+              <Text as="span" className="text-xs font-medium text-slate-700">
+                Keterangan Slot:
+              </Text>
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="inline-flex items-center gap-1.5 text-slate-700">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+                  Lunas (PAID)
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-slate-700">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                  Di-hold (Locked)
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-slate-500">
+                  <span className="h-2.5 w-2.5 rounded-full bg-slate-200" />
+                  Tersedia
+                </span>
+              </div>
+            </CardBody>
+          </Card>
 
           {openGroups.length === 0 ? (
             <EmptyState
@@ -272,8 +380,19 @@ export default function ProductDetailPage() {
                 const capacity = Number(
                   group.capacity_snapshot ?? group.capacity ?? activePlan.capacity ?? 1
                 );
+                const paidCount = Number(group.paid_count ?? 0);
+                const lockedCount = Number(group.locked_count ?? 0);
                 const remainingSlots = Number(group.remaining_slots ?? 0);
-                const usedSlots = Math.max(0, capacity - remainingSlots);
+                const occupiedCount =
+                  paidCount + lockedCount > 0
+                    ? paidCount + lockedCount
+                    : Math.max(0, capacity - remainingSlots);
+                const safeCap = capacity > 0 ? capacity : 1;
+                const paidPct = Math.min(100, Math.max(0, (paidCount / safeCap) * 100));
+                const lockedPct = Math.min(
+                  100 - paidPct,
+                  Math.max(0, (lockedCount / safeCap) * 100)
+                );
 
                 return (
                   <Card key={group.id} className="border border-slate-200 shadow-none">
@@ -288,20 +407,47 @@ export default function ProductDetailPage() {
                         <StatusBadge status={group.status} />
                       </div>
 
-                      <ProgressBar
-                        value={usedSlots}
-                        max={capacity}
-                        label={`Slot Terisi: ${usedSlots}/${capacity} (Sisa ${remainingSlots} slot)`}
-                        showRatio
-                      />
+                      <div className="space-y-2">
+                        <ProgressBar
+                          value={occupiedCount}
+                          max={capacity}
+                          label={`Slot Terisi: ${occupiedCount}/${capacity} (Sisa ${remainingSlots} slot)`}
+                          showRatio
+                        />
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                        <Text as="span" className="text-xs text-slate-600">
-                          Sisa kuota:{' '}
-                          <strong className="font-semibold text-slate-900">
-                            {remainingSlots} slot
-                          </strong>
-                        </Text>
+                        {/* Bar Segmented PAID vs LOCKED */}
+                        <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full bg-emerald-600 transition-all duration-300"
+                            style={{ width: `${paidPct}%` }}
+                            title={`Lunas (PAID): ${paidCount}`}
+                          />
+                          <div
+                            className="h-full bg-amber-400 transition-all duration-300"
+                            style={{ width: `${lockedPct}%` }}
+                            title={`Di-hold (Locked): ${lockedCount}`}
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                          <div className="flex items-center gap-3">
+                            <span className="font-medium text-emerald-700">
+                              PAID: {paidCount} slot
+                            </span>
+                            <span className="font-medium text-amber-700">
+                              Locked (Hold): {lockedCount} slot
+                            </span>
+                          </div>
+                          <Text as="span" className="text-xs text-slate-600">
+                            Sisa kuota:{' '}
+                            <strong className="font-semibold text-slate-900">
+                              {remainingSlots} slot
+                            </strong>
+                          </Text>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-slate-600">
                         {group.expires_at ? (
                           <span className="inline-flex items-center gap-1.5">
                             <Clock className="h-3.5 w-3.5 text-slate-500" />
@@ -330,6 +476,57 @@ export default function ProductDetailPage() {
           )}
         </div>
       ) : null}
+
+      {/* Bagian FAQ Produk */}
+      <section className="space-y-3">
+        <div>
+          <Heading as="h2" className="text-lg font-bold text-slate-900">
+            Pertanyaan Umum (FAQ)
+          </Heading>
+          <Text className="text-xs text-slate-600">
+            Informasi penting terkait aturan patungan, pembayaran, dan akses akun.
+          </Text>
+        </div>
+
+        {faqs.length === 0 ? (
+          <Card className="border border-slate-200 shadow-none">
+            <CardBody className="p-5 text-sm text-slate-600">
+              Belum ada FAQ khusus untuk produk ini.
+            </CardBody>
+          </Card>
+        ) : (
+          <div className="space-y-2.5">
+            {faqs.map((faq, idx) => {
+              const faqId = faq.id ?? idx;
+              const isOpen = openFaqIds.includes(faqId);
+              return (
+                <Card key={faqId} className="border border-slate-200 shadow-none">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleFaq(faqId)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-4 p-4 text-left"
+                  >
+                    <span className="text-sm font-semibold text-slate-900">
+                      {faq.question}
+                    </span>
+                    {isOpen ? (
+                      <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+                    )}
+                  </button>
+                  {isOpen ? (
+                    <div className="border-t border-slate-100 px-4 pb-4 pt-3 text-sm leading-relaxed text-slate-600">
+                      {faq.answer}
+                    </div>
+                  ) : null}
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </PageContainer>
   );
 }

@@ -265,7 +265,7 @@ export default function CheckoutPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <Heading level={1} className="text-2xl font-bold text-slate-900">
+          <Heading as="h1" className="text-2xl font-bold text-slate-900">
             {activeMode === 'REQUEST'
               ? 'Checkout Request Grup Baru'
               : 'Checkout & Reservasi Slot'}
@@ -284,7 +284,7 @@ export default function CheckoutPage() {
             <Card className="border border-slate-200 shadow-none">
               <CardBody className="space-y-3 p-5">
                 <div>
-                  <Heading level={2} className="text-base font-semibold text-slate-900">
+                  <Heading as="h2" className="text-base font-semibold text-slate-900">
                     Email Undangan (Invite Email)
                   </Heading>
                   <Text className="text-xs text-slate-600">
@@ -305,7 +305,7 @@ export default function CheckoutPage() {
           <Card className="border border-slate-200 shadow-none">
             <CardBody className="space-y-4 p-5">
               <div>
-                <Heading level={2} className="text-base font-semibold text-slate-900">
+                <Heading as="h2" className="text-base font-semibold text-slate-900">
                   Metode Pembayaran
                 </Heading>
                 <Text className="text-xs text-slate-600">
@@ -385,16 +385,14 @@ export default function CheckoutPage() {
                 </Text>
               </div>
 
-              <label className="flex cursor-pointer items-start gap-2.5 pt-1">
+              <div className="pt-1">
                 <Checkbox
+                  id="checkout-terms"
                   checked={termsAccepted}
                   onChange={(e) => setTermsAccepted(e.target.checked)}
+                  label="Saya menyetujui kebijakan bahwa refund hanya masuk ke saldo dompet (tanpa withdraw)"
                 />
-                <Text as="span" className="text-xs font-medium text-slate-800">
-                  Saya menyetujui kebijakan bahwa refund hanya masuk ke saldo dompet (tanpa
-                  withdraw)
-                </Text>
-              </label>
+              </div>
             </CardBody>
           </Card>
 
@@ -409,7 +407,7 @@ export default function CheckoutPage() {
         <div className="lg:col-span-5">
           <Card className="border border-slate-200 shadow-none">
             <CardBody className="space-y-4 p-5">
-              <Heading level={2} className="text-base font-semibold text-slate-900">
+              <Heading as="h2" className="text-base font-semibold text-slate-900">
                 Ringkasan Pesanan
               </Heading>
 

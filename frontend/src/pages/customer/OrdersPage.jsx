@@ -32,8 +32,6 @@ const ORDER_TABS = [
   { key: 'CANCELLED', label: 'Dibatalkan' },
 ];
 
-const ITEMS_PER_PAGE = 10;
-
 function formatRupiah(amount) {
   const num = Number(amount || 0);
   return `Rp ${num.toLocaleString('id-ID')}`;
@@ -68,10 +66,36 @@ function getRemainingDays(order, nowMs) {
   return Math.max(0, Math.ceil((targetMs - nowMs) / (1000 * 60 * 60 * 24)));
 }
 
-async function fetchOrders() {
-  const response = await apiClient.get('/orders');
+async function fetchOrders({ page = 1, status = 'ALL' } = {}) {
+  const params = { page };
+  if (status && status !== 'ALL') {
+    params.status = status;
+  }
+
+  const response = await apiClient.get('/orders', { params });
   const raw = response?.data?.data ?? response?.data ?? [];
-  return Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+  const items = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+  const rawMeta = response?.data?.meta ?? {};
+
+  return {
+    items,
+    meta: {
+      currentPage: Number(rawMeta.current_page ?? page ?? 1),
+      lastPage: Math.max(1, Number(rawMeta.last_page ?? 1)),
+      perPage: Number(rawMeta.per_page ?? 12),
+      total: Number(rawMeta.total ?? items.length),
+    },
+  };
+}
+
+async function fetchActiveOrdersForBanner() {
+  const firstPage = await fetchOrders({ page: 1, status: 'ACTIVE' });
+  const collected = [...firstPage.items];
+  for (let page = 2; page <= firstPage.meta.lastPage; page += 1) {
+    const nextPage = await fetchOrders({ page, status: 'ACTIVE' });
+    collected.push(...nextPage.items);
+  }
+  return collected;
 }
 
 export default function OrdersPage() {
@@ -81,19 +105,32 @@ export default function OrdersPage() {
   const [currentPage, setCurrentPage] = useState(1);
 
   const {
-    data: orders = [],
+    data: ordersResult,
     isLoading,
     isError,
     error,
   } = useQuery({
-    queryKey: ['orders'],
-    queryFn: fetchOrders,
+    queryKey: ['orders', 'list', { page: currentPage, status: activeTab }],
+    queryFn: () => fetchOrders({ page: currentPage, status: activeTab }),
   });
+
+  const { data: activeOrders = [] } = useQuery({
+    queryKey: ['orders', 'active-banner'],
+    queryFn: fetchActiveOrdersForBanner,
+  });
+
+  const orders = useMemo(() => ordersResult?.items ?? [], [ordersResult]);
+  const meta = ordersResult?.meta ?? {
+    currentPage,
+    lastPage: 1,
+    perPage: 12,
+    total: orders.length,
+  };
 
   const nowMs = getSyncedNowMs(countdownCtx);
 
   const expiringActiveOrders = useMemo(() => {
-    return orders
+    return activeOrders
       .map((order) => {
         const groupStatus = order?.group?.status || order?.group_status;
         const isGroupActive = groupStatus === 'ACTIVE' || order?.status === 'ACTIVE';
@@ -105,20 +142,10 @@ export default function OrdersPage() {
         };
       })
       .filter((item) => item.isExpiringSoon);
-  }, [orders, nowMs]);
+  }, [activeOrders, nowMs]);
 
-  const filteredOrders = useMemo(() => {
-    if (activeTab === 'ALL') return orders;
-    return orders.filter((order) => order.status === activeTab);
-  }, [orders, activeTab]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / ITEMS_PER_PAGE));
+  const totalPages = Math.max(1, meta.lastPage);
   const safePage = Math.min(currentPage, totalPages);
-
-  const paginatedOrders = useMemo(() => {
-    const startIdx = (safePage - 1) * ITEMS_PER_PAGE;
-    return filteredOrders.slice(startIdx, startIdx + ITEMS_PER_PAGE);
-  }, [filteredOrders, safePage]);
 
   const handleTabChange = (nextTab) => {
     setActiveTab(nextTab);
@@ -163,7 +190,7 @@ export default function OrdersPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Heading level={1} className="text-2xl font-bold text-slate-900">
+          <Heading as="h1" className="text-2xl font-bold text-slate-900">
             Pesanan & Grup Saya
           </Heading>
           <Text className="text-sm text-slate-600">
@@ -209,7 +236,7 @@ export default function OrdersPage() {
         onChange={handleTabChange}
       />
 
-      {filteredOrders.length === 0 ? (
+      {orders.length === 0 ? (
         <EmptyState
           title="Belum ada pesanan pada filter ini"
           description="Mulai patungan langganan favoritmu melalui halaman katalog."
@@ -221,7 +248,7 @@ export default function OrdersPage() {
         />
       ) : (
         <div className="space-y-4">
-          {paginatedOrders.map((order) => {
+          {orders.map((order) => {
             const totalPrice = Number(
               order.price_snapshot ??
                 order.group?.price_snapshot ??
