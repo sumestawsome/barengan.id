@@ -171,7 +171,7 @@ export default function OrderDetailPage() {
             Daftar Pesanan
           </Button>
           <div>
-            <Heading level={1} className="text-2xl font-bold text-slate-900">
+            <Heading as="h1" className="text-2xl font-bold text-slate-900">
               Detail Pesanan {orderCode}
             </Heading>
             <Text className="text-sm text-slate-600">
@@ -191,7 +191,7 @@ export default function OrderDetailPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4 text-[#023E8A]" />
-                  <Heading level={2} className="text-base font-semibold text-slate-900">
+                  <Heading as="h2" className="text-base font-semibold text-slate-900">
                     Timeline Progres Grup ({groupInfo.code})
                   </Heading>
                 </div>
@@ -260,7 +260,7 @@ export default function OrderDetailPage() {
         <div className="lg:col-span-5">
           <Card className="border border-slate-200 shadow-none">
             <CardBody className="space-y-4 p-5">
-              <Heading level={2} className="text-base font-semibold text-slate-900">
+              <Heading as="h2" className="text-base font-semibold text-slate-900">
                 Informasi Pesanan
               </Heading>
 

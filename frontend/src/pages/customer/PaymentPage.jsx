@@ -351,7 +351,7 @@ export default function PaymentPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Heading level={1} className="text-2xl font-bold text-slate-900">
+          <Heading as="h1" className="text-2xl font-bold text-slate-900">
             Pembayaran Pesanan {orderCode}
           </Heading>
           <Text className="text-sm text-slate-600">
@@ -404,7 +404,7 @@ export default function PaymentPage() {
             <CardBody className="space-y-4 p-5">
               <div className="flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-[#023E8A]" />
-                <Heading level={2} className="text-base font-semibold text-slate-900">
+                <Heading as="h2" className="text-base font-semibold text-slate-900">
                   Instruksi Rekening Bank Tujuan
                 </Heading>
               </div>
@@ -437,7 +437,7 @@ export default function PaymentPage() {
             <Card className="border border-slate-200 shadow-none">
               <CardBody className="space-y-4 p-5">
                 <div>
-                  <Heading level={2} className="text-base font-semibold text-slate-900">
+                  <Heading as="h2" className="text-base font-semibold text-slate-900">
                     {order.status === 'REVISION_REQUIRED'
                       ? 'Unggah Ulang Bukti Transfer (Revisi)'
                       : 'Unggah Bukti Transfer'}
@@ -496,7 +496,7 @@ export default function PaymentPage() {
         <div className="space-y-4 lg:col-span-5">
           <Card className="border border-slate-200 shadow-none">
             <CardBody className="space-y-4 p-5">
-              <Heading level={2} className="text-base font-semibold text-slate-900">
+              <Heading as="h2" className="text-base font-semibold text-slate-900">
                 Ringkasan Tagihan
               </Heading>
 
