@@ -28,8 +28,8 @@ class VerificationController extends Controller
     public function ordersQueue(): JsonResponse
     {
         $proofs = PaymentProof::with(['user:id,name,email', 'order.group'])
-            ->whereNotNull('order_id')
-            ->where('status', PaymentProofStatus::PENDING)
+            ->whereNotNull('payment_proofs.order_id')
+            ->where('payment_proofs.status', PaymentProofStatus::PENDING)
             ->join('orders', 'payment_proofs.order_id', '=', 'orders.id')
             ->join('groups', 'orders.group_id', '=', 'groups.id')
             ->orderByRaw('COALESCE(groups.grace_ends_at, groups.expires_at, payment_proofs.created_at) ASC')
