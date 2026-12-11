@@ -1,13 +1,20 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Alert from '@/components/ui/Alert';
+import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardBody } from '@/components/ui/Card';
+import Countdown from '@/components/ui/Countdown';
+import DynamicSeo from '@/components/common/DynamicSeo';
+import EmptyState from '@/components/ui/EmptyState';
 import FormField from '@/components/ui/FormField';
 import Input from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
+import Pagination from '@/components/ui/Pagination';
 import Select from '@/components/ui/Select';
-import StatusBadge from '@/components/ui/StatusBadge';
+import Skeleton from '@/components/ui/Skeleton';
+import Table from '@/components/ui/Table';
+import Tabs from '@/components/ui/Tabs';
 import {
   useAdminGroups,
   useAdminPlansForGroup,
@@ -16,65 +23,21 @@ import {
 
 const GROUP_STATUS_TABS = [
   { key: 'ALL', label: 'Semua' },
+  { key: 'DRAFT', label: 'DRAFT' },
   { key: 'OPEN', label: 'OPEN' },
   { key: 'CLOSING', label: 'CLOSING' },
   { key: 'WAITING_CREDENTIALS', label: 'WAITING_CREDENTIALS' },
   { key: 'ACTIVE', label: 'ACTIVE' },
+  { key: 'COMPLETED', label: 'COMPLETED' },
   { key: 'EXPIRED', label: 'EXPIRED' },
   { key: 'CANCELLED', label: 'CANCELLED' },
-  { key: 'FAILED', label: 'FAILED' },
 ];
 
+const PAGE_SIZE = 10;
+
 function normalizeGroupStatus(group) {
-  const raw =
-    group?.status ||
-    group?.group_status ||
-    group?.state ||
-    'OPEN';
+  const raw = group?.status || group?.group_status || 'DRAFT';
   return String(raw).trim().toUpperCase();
-}
-
-function getSlaDeadline(group) {
-  return (
-    group?.sla_deadline_at ||
-    group?.credentials_deadline_at ||
-    group?.sla_expires_at ||
-    group?.sla_ends_at ||
-    group?.deadline_at ||
-    null
-  );
-}
-
-function getGraceDeadline(group) {
-  return (
-    group?.grace_ends_at ||
-    group?.grace_deadline_at ||
-    group?.closing_ends_at ||
-    null
-  );
-}
-
-function formatCountdown(targetDateStr, nowTs) {
-  if (!targetDateStr) return 'Belum diatur';
-  const targetTs = new Date(targetDateStr).getTime();
-  if (Number.isNaN(targetTs)) return String(targetDateStr);
-
-  const diffMs = targetTs - nowTs;
-  const isOverdue = diffMs <= 0;
-  const absSec = Math.floor(Math.abs(diffMs) / 1000);
-
-  const days = Math.floor(absSec / 86400);
-  const hours = Math.floor((absSec % 86400) / 3600);
-  const minutes = Math.floor((absSec % 3600) / 60);
-  const seconds = absSec % 60;
-
-  const parts = [];
-  if (days > 0) parts.push(`${days}h`);
-  parts.push(`${String(hours).padStart(2, '0')}j`);
-  parts.push(`${String(minutes).padStart(2, '0')}m`);
-  parts.push(`${String(seconds).padStart(2, '0')}d`);
-
-  return isOverdue ? `Lewat (${parts.join(' ')})` : `Sisa ${parts.join(' ')}`;
 }
 
 export default function AdminGroupsPage() {
@@ -84,19 +47,11 @@ export default function AdminGroupsPage() {
 
   const [activeTab, setActiveTab] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [nowTs, setNowTs] = useState(() => Date.now());
+  const [currentPage, setCurrentPage] = useState(1);
 
-  // Modal Buat Grup Baru
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [createError, setCreateError] = useState('');
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNowTs(Date.now());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   const planOptions = useMemo(() => {
     return plans.map((plan) => {
@@ -109,47 +64,69 @@ export default function AdminGroupsPage() {
     });
   }, [plans]);
 
+  const effectivePlanId = selectedPlanId || planOptions[0]?.value || '';
+
   const statusCounts = useMemo(() => {
     const counts = { ALL: groups.length };
-    for (const tab of GROUP_STATUS_TABS) {
+    GROUP_STATUS_TABS.forEach((tab) => {
       if (tab.key !== 'ALL') counts[tab.key] = 0;
-    }
-    for (const grp of groups) {
+    });
+    groups.forEach((grp) => {
       const st = normalizeGroupStatus(grp);
       if (Object.prototype.hasOwnProperty.call(counts, st)) {
         counts[st] += 1;
       }
-    }
+    });
     return counts;
   }, [groups]);
 
+  const tabItems = useMemo(() => {
+    return GROUP_STATUS_TABS.map((tab) => ({
+      value: tab.key,
+      label: `${tab.label} (${statusCounts[tab.key] ?? 0})`,
+    }));
+  }, [statusCounts]);
+
   const filteredGroups = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
     return groups.filter((grp) => {
       const st = normalizeGroupStatus(grp);
       if (activeTab !== 'ALL' && st !== activeTab) return false;
-      if (!q) return true;
+      if (!query) return true;
 
-      const code = String(grp?.group_code || grp?.code || grp?.id || '').toLowerCase();
-      const name = String(grp?.name || grp?.title || '').toLowerCase();
+      const code = String(grp?.code || grp?.id || '').toLowerCase();
+      const name = String(grp?.name || '').toLowerCase();
       const planName = String(grp?.plan?.name || grp?.plan_name || '').toLowerCase();
-      const productName = String(
-        grp?.product?.name || grp?.plan?.product?.name || ''
-      ).toLowerCase();
 
       return (
-        code.includes(q) ||
-        name.includes(q) ||
-        planName.includes(q) ||
-        productName.includes(q) ||
-        st.toLowerCase().includes(q)
+        code.includes(query) ||
+        name.includes(query) ||
+        planName.includes(query) ||
+        st.toLowerCase().includes(query)
       );
     });
   }, [groups, activeTab, searchQuery]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredGroups.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedGroups = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredGroups.slice(start, start + PAGE_SIZE);
+  }, [filteredGroups, safePage]);
+
+  function handleTabChange(nextTab) {
+    setActiveTab(nextTab);
+    setCurrentPage(1);
+  }
+
+  function handleSearchChange(event) {
+    setSearchQuery(event.target.value);
+    setCurrentPage(1);
+  }
+
   function handleOpenCreateModal() {
-    const firstPlanId = planOptions[0]?.value || '';
-    setSelectedPlanId(firstPlanId);
+    setSelectedPlanId(planOptions[0]?.value || '');
     setCreateError('');
     setIsCreateModalOpen(true);
   }
@@ -162,28 +139,107 @@ export default function AdminGroupsPage() {
 
   async function handleSubmitCreateGroup(event) {
     event.preventDefault();
-    if (!selectedPlanId) {
+    if (!effectivePlanId) {
       setCreateError('Silakan pilih Plan terlebih dahulu.');
       return;
     }
     setCreateError('');
 
     await createGroupMutation.mutateAsync({
-      plan_id: Number(selectedPlanId),
+      plan_id: Number(effectivePlanId),
       status: 'OPEN',
     });
     handleCloseCreateModal();
   }
 
+  const columns = [
+    {
+      key: 'code',
+      label: 'Kode Grup',
+      render: (grp) => (
+        <div>
+          <p className="font-semibold text-slate-900">
+            {grp?.code || `GRP-${grp?.id}`}
+          </p>
+          {grp?.name && <p className="text-xs text-slate-500">{grp.name}</p>}
+        </div>
+      ),
+    },
+    {
+      key: 'plan',
+      label: 'Plan & Akses',
+      render: (grp) => (
+        <div>
+          <p className="font-medium text-slate-800">
+            {grp?.plan?.name || grp?.plan_name || '-'}
+          </p>
+          <p className="text-xs text-slate-500">
+            {grp?.access_type || grp?.plan?.access_type || '-'}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (grp) => <Badge>{normalizeGroupStatus(grp)}</Badge>,
+    },
+    {
+      key: 'credential_due_at',
+      label: 'SLA Kredensial',
+      render: (grp) => {
+        const st = normalizeGroupStatus(grp);
+        if (st !== 'WAITING_CREDENTIALS') {
+          return <span className="text-xs text-slate-400">-</span>;
+        }
+        return (
+          <Countdown
+            targetDate={grp?.credential_due_at}
+            fallback="Belum diatur"
+          />
+        );
+      },
+    },
+    {
+      key: 'capacity_snapshot',
+      label: 'Kapasitas',
+      render: (grp) => {
+        const filled = grp?.filled_slots ?? grp?.orders_count ?? 0;
+        const capacity = grp?.capacity_snapshot ?? '-';
+        return (
+          <span className="text-xs font-medium text-slate-700">
+            {filled} / {capacity}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      label: 'Aksi',
+      render: (grp) => (
+        <div className="text-right">
+          <Link
+            to={`/admin/groups/${grp.id}`}
+            className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Kelola Grup
+          </Link>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
+      <DynamicSeo title="Manajemen Grup Patungan — Admin" noindex />
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Manajemen Grup Patungan
           </h1>
           <p className="text-sm text-slate-500">
-            Pantau status grup, countdown SLA & grace period, serta buat grup OPEN baru.
+            Kelola status grup, SLA kredensial, kapasitas, serta pembuatan grup baru.
           </p>
         </div>
 
@@ -191,8 +247,8 @@ export default function AdminGroupsPage() {
           <div className="w-full sm:w-64">
             <Input
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Cari kode grup, plan, atau produk..."
+              onChange={handleSearchChange}
+              placeholder="Cari kode grup atau plan..."
             />
           </div>
           <Button
@@ -213,137 +269,44 @@ export default function AdminGroupsPage() {
         </Alert>
       )}
 
-      {/* Tabs Filter 8 Status Grup */}
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
-        {GROUP_STATUS_TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <Button
-              key={tab.key}
-              type="button"
-              variant={isActive ? 'primary' : 'secondary'}
-              className="shadow-none"
-              onClick={() => setActiveTab(tab.key)}
-            >
-              <span>{tab.label}</span>
-              <span className="ml-1.5 rounded-full bg-black/10 px-1.5 py-0.5 text-[11px]">
-                {statusCounts[tab.key] ?? 0}
-              </span>
-            </Button>
-          );
-        })}
-      </div>
+      <Tabs
+        items={tabItems}
+        value={activeTab}
+        onChange={handleTabChange}
+      />
 
       <Card className="shadow-none">
         <CardBody>
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
-                <tr>
-                  <th className="px-3 py-2.5">Grup</th>
-                  <th className="px-3 py-2.5">Plan & Akses</th>
-                  <th className="px-3 py-2.5">Status</th>
-                  <th className="px-3 py-2.5">Countdown SLA / Grace</th>
-                  <th className="px-3 py-2.5">Slot</th>
-                  <th className="px-3 py-2.5 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {isLoading ? (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
-                      Memuat daftar grup patungan...
-                    </td>
-                  </tr>
-                ) : filteredGroups.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
-                      Tidak ada grup untuk filter status ini.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredGroups.map((grp) => {
-                    const st = normalizeGroupStatus(grp);
-                    const accessType =
-                      grp?.access_type || grp?.plan?.access_type || '-';
-                    const filledSlots =
-                      grp?.filled_slots ?? grp?.active_slots ?? grp?.orders_count ?? 0;
-                    const maxSlots =
-                      grp?.max_slots ??
-                      grp?.capacity ??
-                      grp?.plan?.max_slots ??
-                      grp?.plan?.slot_capacity ??
-                      '-';
-
-                    let timerContent = <span className="text-xs text-slate-400">-</span>;
-                    if (st === 'WAITING_CREDENTIALS') {
-                      const slaDeadline = getSlaDeadline(grp);
-                      timerContent = (
-                        <div className="text-xs">
-                          <span className="font-semibold text-amber-700">
-                            SLA: {formatCountdown(slaDeadline, nowTs)}
-                          </span>
-                        </div>
-                      );
-                    } else if (st === 'CLOSING') {
-                      const graceDeadline = getGraceDeadline(grp);
-                      timerContent = (
-                        <div className="text-xs">
-                          <span className="font-semibold text-blue-700">
-                            Grace: {formatCountdown(graceDeadline, nowTs)}
-                          </span>
-                        </div>
-                      );
-                    }
-
-                    return (
-                      <tr key={grp.id} className="align-top hover:bg-slate-50/80">
-                        <td className="px-3 py-3">
-                          <p className="font-semibold text-slate-900">
-                            {grp.name || grp.group_code || `Grup #${grp.id}`}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            ID #{grp.id}
-                            {grp.group_code ? ` • ${grp.group_code}` : ''}
-                          </p>
-                        </td>
-
-                        <td className="px-3 py-3">
-                          <p className="font-medium text-slate-800">
-                            {grp.plan?.name || grp.plan_name || '-'}
-                          </p>
-                          <p className="text-xs text-slate-500">{accessType}</p>
-                        </td>
-
-                        <td className="px-3 py-3 whitespace-nowrap">
-                          <StatusBadge status={st} />
-                        </td>
-
-                        <td className="px-3 py-3 whitespace-nowrap">{timerContent}</td>
-
-                        <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-700">
-                          {filledSlots} / {maxSlots}
-                        </td>
-
-                        <td className="px-3 py-3 text-right whitespace-nowrap">
-                          <Link
-                            to={`/admin/groups/${grp.id}`}
-                            className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            Kelola Grup
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+          {isLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : filteredGroups.length === 0 ? (
+            <EmptyState
+              title="Tidak ada grup ditemukan"
+              description="Coba ubah filter status atau kata kunci pencarian."
+            />
+          ) : (
+            <div className="space-y-4">
+              <Table
+                columns={columns}
+                data={paginatedGroups}
+                rowKey={(grp) => grp.id}
+              />
+              {totalPages > 1 && (
+                <Pagination
+                  currentPage={safePage}
+                  totalPages={totalPages}
+                  onPageChange={setCurrentPage}
+                />
+              )}
+            </div>
+          )}
         </CardBody>
       </Card>
 
-      {/* Modal Buat Grup Baru (Pilih Plan -> langsung buat grup berstatus OPEN) */}
       <Modal
         isOpen={isCreateModalOpen}
         onClose={handleCloseCreateModal}
@@ -351,7 +314,7 @@ export default function AdminGroupsPage() {
       >
         <form onSubmit={handleSubmitCreateGroup} className="space-y-4">
           <p className="text-xs text-slate-600">
-            Pilih paket langganan (`Plan`). Grup baru akan langsung dibuat dengan status{' '}
+            Pilih Plan. Grup baru akan langsung dibuat dengan status{' '}
             <span className="font-semibold text-slate-900">OPEN</span>.
           </p>
 
@@ -363,14 +326,14 @@ export default function AdminGroupsPage() {
 
           <FormField label="Pilih Plan">
             {isLoadingPlans ? (
-              <p className="text-xs text-slate-500">Memuat daftar plan...</p>
+              <Skeleton className="h-10 w-full" />
             ) : planOptions.length === 0 ? (
               <p className="text-xs text-rose-600">
                 Belum ada data plan tersedia.
               </p>
             ) : (
               <Select
-                value={selectedPlanId}
+                value={effectivePlanId}
                 onChange={(event) => {
                   setSelectedPlanId(event.target.value);
                   if (createError) setCreateError('');
@@ -392,7 +355,7 @@ export default function AdminGroupsPage() {
             <Button
               type="submit"
               className="shadow-none"
-              disabled={!selectedPlanId || createGroupMutation.isPending}
+              disabled={!effectivePlanId || createGroupMutation.isPending}
             >
               {createGroupMutation.isPending ? 'Membuat...' : 'Buat Grup OPEN'}
             </Button>

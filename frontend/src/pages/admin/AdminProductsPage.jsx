@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -19,7 +19,9 @@ export default function AdminProductsPage() {
 
   const visibleProducts = useMemo(() => {
     return productItems.filter((product) => {
-      const productStatus = String(product.publish_status || 'DRAFT').toUpperCase();
+      const productStatus = String(
+        product.publish_status || 'DRAFT'
+      ).toUpperCase();
       const statusMatch =
         activeStatus === 'ALL' || productStatus === activeStatus;
       const nameMatch = String(product.name || '')
@@ -95,7 +97,6 @@ export default function AdminProductsPage() {
                       <p className="font-medium text-slate-900">{product.name}</p>
                       <p className="text-xs text-slate-500">{categoryLabel}</p>
                     </div>
-
                     <div className="flex items-center gap-3">
                       <Badge
                         variant={statusLabel === 'PUBLISHED' ? 'success' : 'warning'}
