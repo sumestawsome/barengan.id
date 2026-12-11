@@ -1,13 +1,19 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Alert from '@/components/ui/Alert';
+import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardBody } from '@/components/ui/Card';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import Countdown from '@/components/ui/Countdown';
+import DynamicSeo from '@/components/common/DynamicSeo';
+import EmptyState from '@/components/ui/EmptyState';
 import FormField from '@/components/ui/FormField';
 import Input from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
-import StatusBadge from '@/components/ui/StatusBadge';
+import PasswordInput from '@/components/ui/PasswordInput';
+import Skeleton from '@/components/ui/Skeleton';
+import Table from '@/components/ui/Table';
 import {
   useAdminGroupDetail,
   useSaveGroupSharedCredentials,
@@ -23,7 +29,7 @@ function extractOrders(group) {
   return [];
 }
 
-function normalizeStatus(value, fallback = 'OPEN') {
+function normalizeStatus(value, fallback = 'DRAFT') {
   const raw = value || fallback;
   return String(raw).trim().toUpperCase();
 }
@@ -60,22 +66,17 @@ export default function AdminGroupDetailPage() {
   const activateGroupMutation = useActivateAdminGroup(id);
   const cancelEmergencyMutation = useCancelAdminGroupEmergency(id);
 
-  // State form SHARED_LOGIN
-  const [accountEmail, setAccountEmail] = useState('');
+  const [emailOverride, setEmailOverride] = useState(null);
+  const [notesOverride, setNotesOverride] = useState(null);
   const [accountPassword, setAccountPassword] = useState('');
-  const [notes, setNotes] = useState('');
-  const [profileLabels, setProfileLabels] = useState({});
+  const [profileLabelEdits, setProfileLabelEdits] = useState({});
 
-  // State ConfirmDialog Aktivasi & Modal Batal Darurat
   const [isActivateDialogOpen, setIsActivateDialogOpen] = useState(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState('');
 
-  const groupStatus = normalizeStatus(
-    group?.status || group?.group_status || group?.state,
-    'OPEN'
-  );
+  const groupStatus = normalizeStatus(group?.status || group?.group_status, 'DRAFT');
   const accessType = normalizeStatus(
     group?.access_type || group?.plan?.access_type,
     'SHARED_LOGIN'
@@ -86,24 +87,17 @@ export default function AdminGroupDetailPage() {
   const paidOrders = useMemo(() => {
     return orders.filter((ord) => {
       const st = normalizeStatus(ord?.status || ord?.order_status, 'PENDING');
-      return st === 'PAID' || st === 'ACTIVE' || st === 'PROVISIONING';
+      return st === 'PAID' || st === 'ACTIVE';
     });
   }, [orders]);
 
-  useEffect(() => {
-    if (!group || !group.id) return;
-    const creds = group?.credentials || group?.shared_credentials || {};
-    setAccountEmail(
-      creds?.email || creds?.account_email || group?.credential_email || ''
-    );
-    setNotes(creds?.notes || group?.credential_notes || '');
+  const creds = group?.credentials || group?.shared_credentials || {};
+  const defaultEmail =
+    creds?.email || creds?.account_email || group?.credential_email || '';
+  const defaultNotes = creds?.notes || group?.credential_notes || '';
 
-    const initialLabels = {};
-    for (const ord of orders) {
-      initialLabels[ord.id] = ord?.profile_label || '';
-    }
-    setProfileLabels(initialLabels);
-  }, [group, orders]);
+  const accountEmail = emailOverride !== null ? emailOverride : defaultEmail;
+  const notes = notesOverride !== null ? notesOverride : defaultNotes;
 
   const credentialsReady = useMemo(
     () => hasSavedSharedCredentials(group),
@@ -116,17 +110,23 @@ export default function AdminGroupDetailPage() {
     return targetList.every((ord) => isOrderInviteSent(ord));
   }, [paidOrders, orders]);
 
-  // Invariant: tombol Aktivasi wajib disabled sampai data akses lengkap
   const canActivate =
     groupStatus === 'WAITING_CREDENTIALS' &&
     (accessType === 'SHARED_LOGIN' ? credentialsReady : allInvitesSent);
 
-  const canEmergencyCancel = !['CANCELLED', 'EXPIRED', 'FAILED'].includes(
+  const canEmergencyCancel = !['COMPLETED', 'CANCELLED', 'EXPIRED'].includes(
     groupStatus
   );
 
+  function getOrderProfileLabel(order) {
+    if (Object.prototype.hasOwnProperty.call(profileLabelEdits, order.id)) {
+      return profileLabelEdits[order.id];
+    }
+    return order?.profile_label || '';
+  }
+
   function handleProfileLabelChange(orderId, value) {
-    setProfileLabels((prev) => ({
+    setProfileLabelEdits((prev) => ({
       ...prev,
       [orderId]: value,
     }));
@@ -138,7 +138,7 @@ export default function AdminGroupDetailPage() {
 
     const profilesPayload = paidOrders.map((ord) => ({
       order_id: ord.id,
-      profile_label: String(profileLabels[ord.id] || '').trim(),
+      profile_label: String(getOrderProfileLabel(ord)).trim(),
     }));
 
     await saveCredentialsMutation.mutateAsync({
@@ -192,20 +192,124 @@ export default function AdminGroupDetailPage() {
     handleCloseCancelModal();
   }
 
+  const inviteColumns = [
+    {
+      key: 'participant',
+      label: 'Order & Peserta',
+      render: (ord) => (
+        <div>
+          <p className="font-medium text-slate-900">
+            {ord?.user?.name || ord?.customer_name || `Order #${ord?.id}`}
+          </p>
+          <p className="text-xs text-slate-500">
+            {ord?.code || `Order #${ord?.id}`}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'invite_email',
+      label: 'Email Undangan',
+      render: (ord) => (
+        <span className="text-xs text-slate-800">
+          {ord?.invite_email || ord?.user?.email || '-'}
+        </span>
+      ),
+    },
+    {
+      key: 'invite_status',
+      label: 'Status Invite',
+      render: (ord) => {
+        const sent = isOrderInviteSent(ord);
+        return <Badge>{sent ? 'SENT' : 'PENDING'}</Badge>;
+      },
+    },
+    {
+      key: 'action',
+      label: 'Aksi',
+      render: (ord) => {
+        const sent = isOrderInviteSent(ord);
+        return (
+          <div className="text-right">
+            <Button
+              type="button"
+              variant={sent ? 'secondary' : 'primary'}
+              className="shadow-none"
+              disabled={sent || markInviteSentMutation.isPending}
+              onClick={() => handleMarkInviteSent(ord)}
+            >
+              {sent ? 'Sudah SENT' : 'Tandai Undangan Terkirim (SENT)'}
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
+
+  const orderColumns = [
+    {
+      key: 'order',
+      label: 'Order',
+      render: (ord) => (
+        <span className="font-medium text-slate-900">
+          {ord?.code || `Order #${ord?.id}`}
+        </span>
+      ),
+    },
+    {
+      key: 'participant',
+      label: 'Peserta',
+      render: (ord) => (
+        <div>
+          <p className="text-slate-900">
+            {ord?.user?.name || ord?.customer_name || '-'}
+          </p>
+          {ord?.user?.email && (
+            <p className="text-xs text-slate-500">{ord.user.email}</p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      label: 'Status Order',
+      render: (ord) => (
+        <Badge>{normalizeStatus(ord?.status || ord?.order_status, 'PENDING')}</Badge>
+      ),
+    },
+    {
+      key: 'access_info',
+      label: accessType === 'SHARED_LOGIN' ? 'Profile Label' : 'Invite Email',
+      render: (ord) => (
+        <span className="text-xs text-slate-700">
+          {accessType === 'SHARED_LOGIN'
+            ? ord?.profile_label || '-'
+            : ord?.invite_email || ord?.user?.email || '-'}
+        </span>
+      ),
+    },
+  ];
+
   if (isLoading) {
     return (
-      <div className="py-10 text-center text-sm text-slate-500">
-        Memuat detail grup patungan...
+      <div className="space-y-4">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-40 w-full" />
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Header & Aksi Utama */}
+      <DynamicSeo
+        title={`Detail Grup ${group?.code || `#${id}`} — Admin`}
+        noindex
+      />
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="mb-1 flex items-center gap-2">
+          <div className="mb-1">
             <Link
               to="/admin/groups"
               className="text-xs font-semibold text-[#023E8A] hover:underline"
@@ -215,17 +319,21 @@ export default function AdminGroupDetailPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold text-slate-900">
-              {group.name || group.group_code || `Detail Grup #${id}`}
+              {group?.code || `Grup #${id}`}
             </h1>
-            <StatusBadge status={groupStatus} />
-            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-              {accessType}
-            </span>
+            <Badge>{groupStatus}</Badge>
+            <Badge>{accessType}</Badge>
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            Plan: {group.plan?.name || group.plan_name || '-'} • Total Peserta:{' '}
-            {orders.length}
+            Plan: {group?.plan?.name || group?.plan_name || '-'} • Kapasitas:{' '}
+            {orders.length} / {group?.capacity_snapshot ?? '-'}
           </p>
+          {groupStatus === 'WAITING_CREDENTIALS' && group?.credential_due_at && (
+            <div className="mt-1 text-xs text-amber-700">
+              SLA Kredensial:{' '}
+              <Countdown targetDate={group.credential_due_at} />
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -262,19 +370,17 @@ export default function AdminGroupDetailPage() {
         </Alert>
       )}
 
-      {/* Info Status Kunci Aktivasi */}
       {groupStatus === 'WAITING_CREDENTIALS' && !canActivate && (
         <Alert
           variant="warning"
           title="Tombol Aktivasi Grup Masih Terkunci"
         >
           {accessType === 'SHARED_LOGIN'
-            ? 'Simpan data kredensial akun bersama (email & password) terlebih dahulu sebelum mengaktifkan grup.'
+            ? 'Simpan kredensial akun bersama (email & password) terlebih dahulu sebelum mengaktifkan grup.'
             : 'Pastikan seluruh undangan peserta (INVITE) telah ditandai SENT sebelum mengaktifkan grup.'}
         </Alert>
       )}
 
-      {/* Panel Provisioning Dinamis Berdasarkan access_type */}
       {accessType === 'SHARED_LOGIN' ? (
         <Card className="shadow-none">
           <CardBody>
@@ -283,7 +389,7 @@ export default function AdminGroupDetailPage() {
                 Provisioning Kredensial Akun Bersama (SHARED_LOGIN)
               </h2>
               <p className="text-xs text-slate-500">
-                Masukkan email akun, password baru, catatan akses, dan label profil untuk setiap peserta berstatus PAID.
+                Isi email akun, password baru, catatan, dan label profil untuk peserta berstatus PAID.
               </p>
             </div>
 
@@ -293,15 +399,14 @@ export default function AdminGroupDetailPage() {
                   <Input
                     type="email"
                     value={accountEmail}
-                    onChange={(event) => setAccountEmail(event.target.value)}
+                    onChange={(event) => setEmailOverride(event.target.value)}
                     placeholder="akun.bersama@domain.com"
                     required
                   />
                 </FormField>
 
                 <FormField label="Password Baru">
-                  <Input
-                    type="password"
+                  <PasswordInput
                     value={accountPassword}
                     onChange={(event) => setAccountPassword(event.target.value)}
                     placeholder={
@@ -317,15 +422,15 @@ export default function AdminGroupDetailPage() {
               <FormField label="Catatan Tambahan (notes)">
                 <Input
                   value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  placeholder="Contoh: Gunakan profil sesuai nama masing-masing, jangan ubah PIN."
+                  onChange={(event) => setNotesOverride(event.target.value)}
+                  placeholder="Contoh: Gunakan profil sesuai nama masing-masing."
                 />
               </FormField>
 
               {paidOrders.length > 0 && (
                 <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <p className="text-xs font-semibold text-slate-700">
-                    Label Profil Peserta PAID (`profile_label`)
+                    Label Profil Peserta PAID (profile_label)
                   </p>
                   <div className="space-y-2">
                     {paidOrders.map((ord) => (
@@ -335,15 +440,15 @@ export default function AdminGroupDetailPage() {
                       >
                         <div className="text-xs">
                           <span className="font-semibold text-slate-800">
-                            {ord.user?.name || ord.customer_name || `Order #${ord.id}`}
+                            {ord?.user?.name || ord?.customer_name || `Order #${ord.id}`}
                           </span>{' '}
                           <span className="text-slate-500">
-                            ({ord.order_code || `#${ord.id}`})
+                            ({ord?.code || `#${ord.id}`})
                           </span>
                         </div>
                         <div className="w-full sm:w-64">
                           <Input
-                            value={profileLabels[ord.id] ?? ''}
+                            value={getOrderProfileLabel(ord)}
                             onChange={(event) =>
                               handleProfileLabelChange(ord.id, event.target.value)
                             }
@@ -389,146 +494,57 @@ export default function AdminGroupDetailPage() {
                 Provisioning Undangan Peserta (INVITE)
               </h2>
               <p className="text-xs text-slate-500">
-                Kirim undangan ke masing-masing `invite_email` peserta lalu tandai sebagai SENT.
+                Kirim undangan ke email peserta lalu tandai sebagai SENT.
               </p>
             </div>
 
             {orders.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                Belum ada peserta dalam grup ini.
-              </p>
+              <EmptyState
+                title="Belum ada peserta"
+                description="Belum ada peserta dalam grup ini."
+              />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                  <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
-                    <tr>
-                      <th className="px-3 py-2">Order & Peserta</th>
-                      <th className="px-3 py-2">Email Undangan (`invite_email`)</th>
-                      <th className="px-3 py-2">Status Invite</th>
-                      <th className="px-3 py-2 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {orders.map((ord) => {
-                      const sent = isOrderInviteSent(ord);
-                      const inviteEmail =
-                        ord.invite_email || ord.user?.email || '-';
-
-                      return (
-                        <tr key={ord.id}>
-                          <td className="px-3 py-2.5">
-                            <p className="font-medium text-slate-900">
-                              {ord.user?.name || ord.customer_name || `Order #${ord.id}`}
-                            </p>
-                            <p className="text-xs text-slate-500">
-                              {ord.order_code || `Order #${ord.id}`}
-                            </p>
-                          </td>
-                          <td className="px-3 py-2.5 font-mono text-xs text-slate-800">
-                            {inviteEmail}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <StatusBadge status={sent ? 'SENT' : 'PENDING'} />
-                          </td>
-                          <td className="px-3 py-2.5 text-right">
-                            <Button
-                              type="button"
-                              variant={sent ? 'secondary' : 'primary'}
-                              className="shadow-none"
-                              disabled={sent || markInviteSentMutation.isPending}
-                              onClick={() => handleMarkInviteSent(ord)}
-                            >
-                              {sent
-                                ? 'Sudah SENT'
-                                : 'Tandai Undangan Terkirim (SENT)'}
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <Table
+                columns={inviteColumns}
+                data={orders}
+                rowKey={(ord) => ord.id}
+              />
             )}
           </CardBody>
         </Card>
       )}
 
-      {/* Daftar Seluruh Order Peserta */}
       <Card className="shadow-none">
         <CardBody>
           <h2 className="mb-3 text-base font-bold text-slate-900">
             Daftar Seluruh Order Peserta ({orders.length})
           </h2>
 
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
-                <tr>
-                  <th className="px-3 py-2.5">Order</th>
-                  <th className="px-3 py-2.5">Peserta</th>
-                  <th className="px-3 py-2.5">Status Order</th>
-                  <th className="px-3 py-2.5">
-                    {accessType === 'SHARED_LOGIN' ? 'Profile Label' : 'Invite Email'}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {orders.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
-                      Belum ada order peserta di grup ini.
-                    </td>
-                  </tr>
-                ) : (
-                  orders.map((ord) => {
-                    const ordStatus = normalizeStatus(
-                      ord?.status || ord?.order_status,
-                      'PENDING'
-                    );
-                    return (
-                      <tr key={ord.id}>
-                        <td className="px-3 py-2.5 font-medium text-slate-900">
-                          {ord.order_code || `Order #${ord.id}`}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <p className="text-slate-900">
-                            {ord.user?.name || ord.customer_name || '-'}
-                          </p>
-                          {ord.user?.email && (
-                            <p className="text-xs text-slate-500">{ord.user.email}</p>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <StatusBadge status={ordStatus} />
-                        </td>
-                        <td className="px-3 py-2.5 text-xs text-slate-700">
-                          {accessType === 'SHARED_LOGIN'
-                            ? ord.profile_label || '-'
-                            : ord.invite_email || ord.user?.email || '-'}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+          {orders.length === 0 ? (
+            <EmptyState
+              title="Belum ada order peserta"
+              description="Belum ada order peserta di grup ini."
+            />
+          ) : (
+            <Table
+              columns={orderColumns}
+              data={orders}
+              rowKey={(ord) => ord.id}
+            />
+          )}
         </CardBody>
       </Card>
 
-      {/* ConfirmDialog Aktivasi Grup */}
       <ConfirmDialog
         isOpen={isActivateDialogOpen}
         onClose={() => setIsActivateDialogOpen(false)}
         onConfirm={handleConfirmActivate}
         title="Konfirmasi Aktivasi Grup (Set ACTIVE)"
-        message="Pastikan seluruh data akses sudah benar. Mengaktifkan grup akan mengubah status grup dan seluruh order peserta menjadi ACTIVE."
+        description="Pastikan seluruh data akses sudah benar. Mengaktifkan grup akan mengubah status grup dan seluruh order peserta menjadi ACTIVE."
         confirmLabel="Ya, Aktifkan Grup"
         isLoading={activateGroupMutation.isPending}
       />
 
-      {/* Modal Pembatalan Grup Darurat (Input Alasan Wajib) */}
       <Modal
         isOpen={isCancelModalOpen}
         onClose={handleCloseCancelModal}
