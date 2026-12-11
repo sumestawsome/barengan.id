@@ -8,7 +8,8 @@
 use App\Http\Controllers\Api\Customer\CheckoutController;
 use App\Http\Controllers\Api\Customer\OrderController;
 use App\Http\Controllers\Api\Customer\PaymentProofController; 
-use App\Http\Controllers\Api\Customer\WalletController;       
+use App\Http\Controllers\Api\Customer\WalletController; 
+use App\Http\Controllers\Api\Customer\VaultController;      
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function () {
@@ -27,4 +28,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/payment-proofs', [PaymentProofController::class, 'store']); // Kompatibilitas api-contract.md
     Route::get('/wallet', [WalletController::class, 'index']);
     Route::post('/wallet/topup', [WalletController::class, 'topup']);
+
+    // Credential Vault
+    Route::get('/vault/orders/{orderId}', [VaultController::class, 'show']);
 });
