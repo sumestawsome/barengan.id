@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Plus, ShieldAlert, Wallet } from 'lucide-react';
@@ -16,11 +16,11 @@ import {
   Pagination,
   Skeleton,
   StatCard,
-  StatusBadge,
   Text,
 } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
+import { useAuth } from '@/context/AuthContext';
 import apiClient from '@/lib/apiClient';
 
 const MIN_TOPUP_AMOUNT = 5000;
@@ -42,20 +42,15 @@ const LEDGER_TYPE_LABELS = {
   ADJUSTMENT: 'Penyesuaian',
 };
 
-const LEDGER_STATUS_VARIANTS = {
-  PENDING: 'warning',
-  POSTED: 'success',
-  REJECTED: 'danger',
+const LEDGER_STATUS_META = {
+  PENDING: { label: 'Menunggu Verifikasi', variant: 'warning' },
+  POSTED: { label: 'Tercatat', variant: 'success' },
+  REJECTED: { label: 'Ditolak', variant: 'danger' },
 };
 
 function formatRupiah(amount) {
   const num = Number(amount || 0);
   return `Rp ${num.toLocaleString('id-ID')}`;
-}
-
-async function fetchCurrentUser() {
-  const response = await apiClient.get('/auth/me');
-  return response?.data?.data ?? response?.data ?? null;
 }
 
 async function fetchWalletData(page = 1) {
@@ -120,6 +115,7 @@ function extractPaginationMeta(walletContainer, fallbackPage, rowsLength) {
 
 export default function WalletPage() {
   const queryClient = useQueryClient();
+  const { user: currentUser, refreshMe } = useAuth();
 
   const [page, setPage] = useState(1);
   const [isTopupOpen, setIsTopupOpen] = useState(false);
@@ -127,12 +123,7 @@ export default function WalletPage() {
   const [proofFile, setProofFile] = useState(null);
   const [fileError, setFileError] = useState('');
   const [formError, setFormError] = useState('');
-
-  const { data: currentUser } = useQuery({
-    queryKey: ['auth', 'me'],
-    queryFn: fetchCurrentUser,
-    retry: false,
-  });
+  const lastSyncedBalanceRef = useRef(null);
 
   const {
     data: walletContainer,
@@ -146,6 +137,25 @@ export default function WalletPage() {
   });
 
   const walletPayload = walletContainer?.payload;
+
+  // Sinkronkan saldo Navbar (AuthContext) hanya bila saldo backend berbeda dari state AuthContext
+  useEffect(() => {
+    const rawWalletBalance = walletPayload?.balance ?? walletPayload?.wallet_balance;
+    if (rawWalletBalance === undefined || rawWalletBalance === null) return;
+
+    const normalized = Number(rawWalletBalance);
+    const authBalance = Number(currentUser?.balance ?? NaN);
+    const balanceKey = String(rawWalletBalance);
+
+    if (
+      !Number.isNaN(normalized) &&
+      normalized !== authBalance &&
+      lastSyncedBalanceRef.current !== balanceKey
+    ) {
+      lastSyncedBalanceRef.current = balanceKey;
+      refreshMe();
+    }
+  }, [walletPayload?.balance, walletPayload?.wallet_balance, currentUser?.balance, refreshMe]);
 
   const balance = useMemo(() => {
     const dataObj = walletPayload || {};
@@ -226,10 +236,10 @@ export default function WalletPage() {
       );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['wallet'] }),
-        queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),
         queryClient.invalidateQueries({ queryKey: ['auth-me'] }),
       ]);
       await refetch();
+      await refreshMe();
     },
     onError: (err) => {
       const msg =
@@ -459,10 +469,17 @@ export default function WalletPage() {
                               '-'}
                           </td>
                           <td className="whitespace-nowrap px-3 py-3">
-                            <StatusBadge
-                              status={rawStatus}
-                              variant={LEDGER_STATUS_VARIANTS[rawStatus] || 'default'}
-                            />
+                            {(() => {
+                              const statusMeta = LEDGER_STATUS_META[rawStatus] || {
+                                label: rawStatus,
+                                variant: 'neutral',
+                              };
+                              return (
+                                <Badge variant={statusMeta.variant}>
+                                  {statusMeta.label}
+                                </Badge>
+                              );
+                            })()}
                           </td>
                           <td
                             className={`whitespace-nowrap px-3 py-3 text-right text-xs font-semibold tabular-nums ${

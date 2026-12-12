@@ -145,6 +145,7 @@ export default function VaultPage() {
           'PENDING'
       ).toUpperCase(),
       activationGuide:
+        inviteInfo?.usage_guide ||
         inviteInfo?.activation_guide ||
         inviteInfo?.guide ||
         vaultData?.activation_guide ||

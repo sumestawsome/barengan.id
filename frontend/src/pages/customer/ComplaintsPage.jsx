@@ -15,7 +15,6 @@ import {
   Input,
   Select,
   Skeleton,
-  StatusBadge,
   Text,
   Textarea,
 } from '@/components/ui';
@@ -32,6 +31,13 @@ const COMPLAINT_CATEGORIES = [
   { value: 'ACCESS_REVOKED', label: 'Akses Terputus Sebelum Masa Aktif Habis' },
   { value: 'OTHER', label: 'Kendala Lainnya' },
 ];
+
+const COMPLAINT_STATUS_META = {
+  OPEN: { label: 'Terbuka', variant: 'warning' },
+  IN_PROGRESS: { label: 'Diproses Admin', variant: 'info' },
+  RESOLVED: { label: 'Selesai', variant: 'success' },
+  CLOSED: { label: 'Ditutup', variant: 'neutral' },
+};
 
 function extractOrdersFromResponse(resData) {
   const payload = resData?.data ?? resData ?? {};
@@ -368,7 +374,20 @@ export default function ComplaintsPage() {
                           </Text>
                           <div className="flex items-center gap-2">
                             {item.category ? <Badge>{item.category}</Badge> : null}
-                            {item.status ? <StatusBadge status={item.status} /> : null}
+                            {item.status ? (
+                              (() => {
+                                const statusKey = String(item.status).toUpperCase();
+                                const statusMeta = COMPLAINT_STATUS_META[statusKey] || {
+                                  label: statusKey,
+                                  variant: 'neutral',
+                                };
+                                return (
+                                  <Badge variant={statusMeta.variant}>
+                                    {statusMeta.label}
+                                  </Badge>
+                                );
+                              })()
+                            ) : null}
                           </div>
                         </div>
 
