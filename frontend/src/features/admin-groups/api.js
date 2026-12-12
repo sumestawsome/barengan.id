@@ -43,11 +43,22 @@ export async function fetchAdminPlansForGroup() {
 export const fetchPlansForAdminGroup = fetchAdminPlansForGroup;
 
 export async function saveGroupSharedCredentials(groupId, payload) {
-  const response = await apiClient.post(
-    `/admin/provisioning/${groupId}/credentials`,
-    payload
-  );
-  return unwrapObject(response);
+  try {
+    const response = await apiClient.post(
+      `/admin/provisioning/${groupId}/credentials`,
+      payload
+    );
+    return unwrapObject(response);
+  } catch (error) {
+    if (error?.response?.status === 404) {
+      const fallbackResponse = await apiClient.post(
+        `/admin/groups/${groupId}/credentials`,
+        payload
+      );
+      return unwrapObject(fallbackResponse);
+    }
+    throw error;
+  }
 }
 
 export async function markGroupInviteSent(orderId, payload = {}) {
@@ -59,11 +70,22 @@ export async function markGroupInviteSent(orderId, payload = {}) {
 }
 
 export async function activateAdminGroup(groupId, payload = {}) {
-  const response = await apiClient.post(
-    `/admin/provisioning/${groupId}/activate`,
-    payload
-  );
-  return unwrapObject(response);
+  try {
+    const response = await apiClient.post(
+      `/admin/provisioning/${groupId}/activate`,
+      payload
+    );
+    return unwrapObject(response);
+  } catch (error) {
+    if (error?.response?.status === 404) {
+      const fallbackResponse = await apiClient.post(
+        `/admin/groups/${groupId}/activate`,
+        payload
+      );
+      return unwrapObject(fallbackResponse);
+    }
+    throw error;
+  }
 }
 
 export async function cancelAdminGroupEmergency(groupId, payload) {
