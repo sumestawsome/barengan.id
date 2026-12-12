@@ -1,7 +1,14 @@
 import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, Clock, Users } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  KeyRound,
+  MessageSquareWarning,
+  Users,
+} from 'lucide-react';
 import {
   Button,
   Card,
@@ -94,14 +101,15 @@ export default function OrderDetailPage() {
       ? order.members
       : [];
 
-    const isGroupActive = (group.status || order?.group_status) === 'ACTIVE';
+    const groupStatus = group.status || order?.group_status || 'OPEN';
+    const isGroupActive = groupStatus === 'ACTIVE';
     const targetTime = isGroupActive
       ? group.ends_at || order?.ends_at || group.expires_at || order?.expires_at || null
       : group.expires_at || order?.expires_at || group.ends_at || order?.ends_at || null;
 
     return {
       code: group.code || order?.group_code || '-',
-      status: group.status || order?.group_status || 'OPEN',
+      status: groupStatus,
       productName: product.name || order?.product_name || 'Paket Patungan',
       planName: plan.name || order?.plan_name || '',
       capacity,
@@ -142,8 +150,7 @@ export default function OrderDetailPage() {
     );
   }
 
-  const orderCode =
-    order.order_code || order.order_number || `#${order.id}`;
+  const orderCode = order.order_code || order.order_number || `#${order.id}`;
   const totalAmount = Number(
     order.price_snapshot ??
       order.group?.price_snapshot ??
@@ -152,9 +159,12 @@ export default function OrderDetailPage() {
       order.price_per_slot ??
       0
   );
-  const showPayAction = ['AWAITING_PAYMENT', 'REVISION_REQUIRED'].includes(
-    order.status
-  );
+  const orderStatus = String(order.status || '').toUpperCase();
+  const showPayAction = ['AWAITING_PAYMENT', 'REVISION_REQUIRED'].includes(orderStatus);
+  const canAccessVault =
+    ['ACTIVE', 'COMPLETED'].includes(orderStatus) ||
+    ['ACTIVE', 'WAITING_CREDENTIALS'].includes(String(groupInfo.status || '').toUpperCase());
+  const canSubmitComplaint = ['ACTIVE', 'COMPLETED'].includes(orderStatus);
 
   return (
     <PageContainer className="space-y-6 py-6">
@@ -256,7 +266,7 @@ export default function OrderDetailPage() {
           </Card>
         </div>
 
-        {/* Kolom Kanan: Informasi Pesanan */}
+        {/* Kolom Kanan: Informasi Pesanan & Akses Cepat */}
         <div className="lg:col-span-5">
           <Card className="border border-slate-200 shadow-none">
             <CardBody className="space-y-4 p-5">
@@ -297,17 +307,45 @@ export default function OrderDetailPage() {
                 </div>
               </div>
 
-              {showPayAction ? (
-                <Button
-                  type="button"
-                  onClick={() => navigate(`/payment/${order.id}`)}
-                  className="w-full"
-                >
-                  {order.status === 'REVISION_REQUIRED'
-                    ? 'Revisi Pembayaran Sekarang'
-                    : 'Lanjutkan Pembayaran'}
-                </Button>
-              ) : null}
+              <div className="space-y-2.5">
+                {showPayAction ? (
+                  <Button
+                    type="button"
+                    onClick={() => navigate(`/payment/${order.id}`)}
+                    className="w-full"
+                  >
+                    {orderStatus === 'REVISION_REQUIRED'
+                      ? 'Revisi Pembayaran Sekarang'
+                      : 'Lanjutkan Pembayaran'}
+                  </Button>
+                ) : null}
+
+                {canAccessVault ? (
+                  <Button
+                    type="button"
+                    variant={showPayAction ? 'secondary' : 'primary'}
+                    onClick={() => navigate(`/dashboard/vault/${order.id}`)}
+                    className="w-full"
+                  >
+                    <KeyRound className="mr-1.5 h-4 w-4" />
+                    Buka Credential Vault
+                  </Button>
+                ) : null}
+
+                {canSubmitComplaint ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      navigate(`/dashboard/complaints?orderId=${encodeURIComponent(order.id)}`)
+                    }
+                    className="w-full"
+                  >
+                    <MessageSquareWarning className="mr-1.5 h-4 w-4" />
+                    Ajukan Komplain Pesanan
+                  </Button>
+                ) : null}
+              </div>
             </CardBody>
           </Card>
         </div>

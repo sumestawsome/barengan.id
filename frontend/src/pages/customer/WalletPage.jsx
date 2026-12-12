@@ -13,6 +13,7 @@ import {
   FormField,
   Heading,
   Input,
+  Pagination,
   Skeleton,
   StatCard,
   StatusBadge,
@@ -21,6 +22,9 @@ import {
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
 import apiClient from '@/lib/apiClient';
+
+const MIN_TOPUP_AMOUNT = 5000;
+const LEDGER_PER_PAGE = 10;
 
 const ALLOWED_MIME_TYPES = [
   'image/jpeg',
@@ -54,23 +58,75 @@ async function fetchCurrentUser() {
   return response?.data?.data ?? response?.data ?? null;
 }
 
-async function fetchWalletData() {
-  const response = await apiClient.get('/wallet');
-  return response?.data?.data ?? response?.data ?? {};
+async function fetchWalletData(page = 1) {
+  const response = await apiClient.get('/wallet', {
+    params: {
+      page,
+      per_page: LEDGER_PER_PAGE,
+    },
+  });
+  return {
+    payload: response?.data?.data ?? response?.data ?? {},
+    rawRoot: response?.data ?? {},
+  };
 }
 
-function normalizeLedgerRows(walletData) {
+function normalizeLedgerRows(walletContainer) {
+  const dataObj = walletContainer?.payload || {};
   const rawList =
-    walletData?.transactions ??
-    walletData?.ledger ??
-    walletData?.mutations ??
-    walletData?.items ??
-    [];
+    dataObj?.transactions ??
+    dataObj?.ledger ??
+    dataObj?.mutations ??
+    dataObj?.items ??
+    (Array.isArray(dataObj) ? dataObj : []);
   return Array.isArray(rawList) ? rawList : [];
+}
+
+function extractPaginationMeta(walletContainer, fallbackPage, rowsLength) {
+  const dataObj = walletContainer?.payload || {};
+  const rootObj = walletContainer?.rawRoot || {};
+
+  const meta =
+    dataObj?.meta ||
+    dataObj?.pagination ||
+    rootObj?.meta ||
+    rootObj?.pagination ||
+    {};
+
+  const currentPage = Number(
+    meta?.current_page ?? dataObj?.current_page ?? fallbackPage
+  );
+  const perPage = Number(
+    meta?.per_page ?? dataObj?.per_page ?? LEDGER_PER_PAGE
+  );
+  const total = Number(
+    meta?.total ??
+      dataObj?.total ??
+      (meta?.last_page ? meta.last_page * perPage : rowsLength)
+  );
+  const lastPage = Number(
+    meta?.last_page ??
+      dataObj?.last_page ??
+      Math.max(1, Math.ceil((total || rowsLength) / Math.max(1, perPage)))
+  );
+
+  return {
+    currentPage: Math.max(1, currentPage),
+    perPage: Math.max(1, perPage),
+    total: Math.max(rowsLength, total),
+    lastPage: Math.max(1, lastPage),
+  };
 }
 
 export default function WalletPage() {
   const queryClient = useQueryClient();
+
+  const [page, setPage] = useState(1);
+  const [isTopupOpen, setIsTopupOpen] = useState(false);
+  const [amountInput, setAmountInput] = useState('');
+  const [proofFile, setProofFile] = useState(null);
+  const [fileError, setFileError] = useState('');
+  const [formError, setFormError] = useState('');
 
   const { data: currentUser } = useQuery({
     queryKey: ['auth', 'me'],
@@ -79,34 +135,47 @@ export default function WalletPage() {
   });
 
   const {
-    data: walletData,
+    data: walletContainer,
     isLoading,
     isError,
     error,
     refetch,
   } = useQuery({
-    queryKey: ['wallet'],
-    queryFn: fetchWalletData,
+    queryKey: ['wallet', page],
+    queryFn: () => fetchWalletData(page),
   });
 
-  const [isTopupOpen, setIsTopupOpen] = useState(false);
-  const [amountInput, setAmountInput] = useState('');
-  const [proofFile, setProofFile] = useState(null);
-  const [fileError, setFileError] = useState('');
-  const [formError, setFormError] = useState('');
+  const walletPayload = walletContainer?.payload;
 
   const balance = useMemo(() => {
+    const dataObj = walletPayload || {};
     return Number(
-      walletData?.balance ??
-        walletData?.wallet_balance ??
+      dataObj?.balance ??
+        dataObj?.wallet_balance ??
         currentUser?.wallet_balance ??
         currentUser?.balance ??
         currentUser?.wallet?.balance ??
         0
     );
-  }, [walletData, currentUser]);
+  }, [walletPayload, currentUser]);
 
-  const ledgerItems = useMemo(() => normalizeLedgerRows(walletData), [walletData]);
+  const allLedgerItems = useMemo(
+    () => normalizeLedgerRows(walletContainer),
+    [walletContainer]
+  );
+
+  const paginationMeta = useMemo(
+    () => extractPaginationMeta(walletContainer, page, allLedgerItems.length),
+    [walletContainer, page, allLedgerItems.length]
+  );
+
+  const displayedLedgerItems = useMemo(() => {
+    if (allLedgerItems.length > paginationMeta.perPage) {
+      const startIndex = (paginationMeta.currentPage - 1) * paginationMeta.perPage;
+      return allLedgerItems.slice(startIndex, startIndex + paginationMeta.perPage);
+    }
+    return allLedgerItems;
+  }, [allLedgerItems, paginationMeta]);
 
   const handleFileChange = (selectedFile) => {
     setFileError('');
@@ -151,7 +220,10 @@ export default function WalletPage() {
       setFileError('');
       setFormError('');
       setIsTopupOpen(false);
-      toast.success('Permintaan Top-Up terkirim (status PENDING) dan menunggu verifikasi admin.');
+      setPage(1);
+      toast.success(
+        'Permintaan Top-Up terkirim (status PENDING) dan menunggu verifikasi admin.'
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['wallet'] }),
         queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),
@@ -174,13 +246,17 @@ export default function WalletPage() {
     setFormError('');
 
     const numericAmount = Number(amountInput);
-    if (!numericAmount || numericAmount <= 0) {
-      setFormError('Masukkan nominal top-up yang valid.');
+    if (!numericAmount || numericAmount < MIN_TOPUP_AMOUNT) {
+      setFormError(
+        `Minimal top-up saldo adalah ${formatRupiah(MIN_TOPUP_AMOUNT)}.`
+      );
       return;
     }
 
     if (!proofFile) {
-      setFileError('Unggah bukti transfer terlebih dahulu (JPG, PNG, WEBP, atau PDF, maks 2 MB).');
+      setFileError(
+        'Unggah bukti transfer terlebih dahulu (JPG, PNG, WEBP, atau PDF, maks 2 MB).'
+      );
       return;
     }
 
@@ -224,7 +300,7 @@ export default function WalletPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Heading level={1} className="text-2xl font-bold text-slate-900">
+          <Heading as="h1" className="text-2xl font-bold text-slate-900">
             Dompet Saya
           </Heading>
           <Text className="text-sm text-slate-600">
@@ -248,8 +324,9 @@ export default function WalletPage() {
         <div className="flex items-start gap-2 text-xs">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Saldo hanya untuk kredit belanja di Barengan.id (tanpa withdraw). Dana refund dari
-            transaksi yang memenuhi syarat juga dikreditkan ke saldo dompet ini.
+            Saldo hanya untuk kredit belanja di Barengan.id (tanpa withdraw). Minimal
+            top-up {formatRupiah(MIN_TOPUP_AMOUNT)}. Dana refund dari transaksi yang
+            memenuhi syarat juga dikreditkan ke saldo dompet ini.
           </span>
         </div>
       </Alert>
@@ -267,23 +344,27 @@ export default function WalletPage() {
         <Card className="border border-slate-200 shadow-none">
           <CardBody className="space-y-4 p-5">
             <div>
-              <Heading level={2} className="text-base font-semibold text-slate-900">
+              <Heading as="h2" className="text-base font-semibold text-slate-900">
                 Form Top-Up Saldo Dompet
               </Heading>
               <Text className="text-xs text-slate-600">
-                Masukkan nominal transfer dan unggah bukti pembayaran (maksimal 2 MB).
+                Minimal top-up {formatRupiah(MIN_TOPUP_AMOUNT)}. Masukkan nominal
+                transfer dan unggah bukti pembayaran (maksimal 2 MB).
               </Text>
             </div>
 
             <form onSubmit={handleTopupSubmit} className="space-y-4">
-              <FormField label="Nominal Top-Up (Rp)" htmlFor="topup-amount">
+              <FormField
+                label={`Nominal Top-Up (Rp, Min. ${formatRupiah(MIN_TOPUP_AMOUNT)})`}
+                htmlFor="topup-amount"
+              >
                 <Input
                   id="topup-amount"
                   type="number"
-                  min="1000"
+                  min={MIN_TOPUP_AMOUNT}
                   step="1"
                   required
-                  placeholder="Contoh: 50000"
+                  placeholder="Contoh: 50000 (min. 5000)"
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
                 />
@@ -315,7 +396,9 @@ export default function WalletPage() {
                   Batal
                 </Button>
                 <Button type="submit" disabled={topupMutation.isPending}>
-                  {topupMutation.isPending ? 'Mengirim Top-Up...' : 'Kirim Permintaan Top-Up'}
+                  {topupMutation.isPending
+                    ? 'Mengirim Top-Up...'
+                    : 'Kirim Permintaan Top-Up'}
                 </Button>
               </div>
             </form>
@@ -325,68 +408,90 @@ export default function WalletPage() {
 
       <Card className="border border-slate-200 shadow-none">
         <CardBody className="space-y-4 p-5">
-          <Heading level={2} className="text-base font-semibold text-slate-900">
+          <Heading as="h2" className="text-base font-semibold text-slate-900">
             Riwayat Mutasi Ledger
           </Heading>
 
-          {ledgerItems.length === 0 ? (
+          {displayedLedgerItems.length === 0 ? (
             <EmptyState
               title="Belum ada mutasi saldo"
               description="Riwayat top-up, debit checkout, dan refund akan tampil di sini."
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <th className="px-3 py-2.5">Tanggal</th>
-                    <th className="px-3 py-2.5">Jenis</th>
-                    <th className="px-3 py-2.5">Keterangan</th>
-                    <th className="px-3 py-2.5">Status</th>
-                    <th className="px-3 py-2.5 text-right">Nominal</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {ledgerItems.map((entry, idx) => {
-                    const rawType = String(entry?.type || entry?.entry_type || 'ADJUSTMENT').toUpperCase();
-                    const rawStatus = String(entry?.status || 'POSTED').toUpperCase();
-                    const amount = Number(entry?.amount ?? 0);
-                    const isDebit = rawType === 'CHECKOUT_DEBIT' || amount < 0;
-                    const createdLabel = entry?.created_at
-                      ? new Date(entry.created_at).toLocaleString('id-ID')
-                      : '-';
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <th className="px-3 py-2.5">Tanggal</th>
+                      <th className="px-3 py-2.5">Jenis</th>
+                      <th className="px-3 py-2.5">Keterangan</th>
+                      <th className="px-3 py-2.5">Status</th>
+                      <th className="px-3 py-2.5 text-right">Nominal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {displayedLedgerItems.map((entry, idx) => {
+                      const rawType = String(
+                        entry?.type || entry?.entry_type || 'ADJUSTMENT'
+                      ).toUpperCase();
+                      const rawStatus = String(
+                        entry?.status || 'POSTED'
+                      ).toUpperCase();
+                      const amount = Number(entry?.amount ?? 0);
+                      const isDebit = rawType === 'CHECKOUT_DEBIT' || amount < 0;
+                      const createdLabel = entry?.created_at
+                        ? new Date(entry.created_at).toLocaleString('id-ID')
+                        : '-';
 
-                    return (
-                      <tr key={entry?.id ?? idx} className="hover:bg-slate-50/60">
-                        <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
-                          {createdLabel}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3">
-                          <Badge>{LEDGER_TYPE_LABELS[rawType] || rawType}</Badge>
-                        </td>
-                        <td className="px-3 py-3 text-xs text-slate-700">
-                          {entry?.description || entry?.note || entry?.reference_code || '-'}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3">
-                          <StatusBadge
-                            status={rawStatus}
-                            variant={LEDGER_STATUS_VARIANTS[rawStatus] || 'default'}
-                          />
-                        </td>
-                        <td
-                          className={`whitespace-nowrap px-3 py-3 text-right text-xs font-semibold tabular-nums ${
-                            isDebit ? 'text-red-600' : 'text-emerald-700'
-                          }`}
-                        >
-                          {isDebit ? '-' : '+'}
-                          {formatRupiah(Math.abs(amount))}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                      return (
+                        <tr key={entry?.id ?? idx} className="hover:bg-slate-50/60">
+                          <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
+                            {createdLabel}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3">
+                            <Badge>{LEDGER_TYPE_LABELS[rawType] || rawType}</Badge>
+                          </td>
+                          <td className="px-3 py-3 text-xs text-slate-700">
+                            {entry?.description ||
+                              entry?.note ||
+                              entry?.reference_code ||
+                              '-'}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3">
+                            <StatusBadge
+                              status={rawStatus}
+                              variant={LEDGER_STATUS_VARIANTS[rawStatus] || 'default'}
+                            />
+                          </td>
+                          <td
+                            className={`whitespace-nowrap px-3 py-3 text-right text-xs font-semibold tabular-nums ${
+                              isDebit ? 'text-red-600' : 'text-emerald-700'
+                            }`}
+                          >
+                            {isDebit ? '-' : '+'}
+                            {formatRupiah(Math.abs(amount))}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {paginationMeta.lastPage > 1 ||
+              paginationMeta.total > paginationMeta.perPage ? (
+                <div className="pt-2">
+                  <Pagination
+                    currentPage={paginationMeta.currentPage}
+                    totalPages={paginationMeta.lastPage}
+                    totalItems={paginationMeta.total}
+                    pageSize={paginationMeta.perPage}
+                    onPageChange={(nextPage) => setPage(nextPage)}
+                  />
+                </div>
+              ) : null}
+            </>
           )}
         </CardBody>
       </Card>

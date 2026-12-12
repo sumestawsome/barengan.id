@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -29,7 +29,7 @@ import PageContainer from '@/components/layout/PageContainer';
 import apiClient from '@/lib/apiClient';
 
 async function fetchVaultData(orderId) {
-  const response = await apiClient.get(`/orders/${orderId}/vault`);
+  const response = await apiClient.get(`/vault/orders/${orderId}`);
   return response?.data?.data ?? response?.data ?? null;
 }
 
@@ -37,11 +37,32 @@ export default function VaultPage() {
   const { orderId: paramOrderId } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
-  const orderId = paramOrderId || searchParams.get('orderId') || searchParams.get('order') || '';
+  const orderId =
+    paramOrderId || searchParams.get('orderId') || searchParams.get('order') || '';
 
   const [isRevealed, setIsRevealed] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  const clearVaultCacheAndState = useCallback(
+    (targetOrderId) => {
+      setIsRevealed(false);
+      setShowPassword(false);
+      if (targetOrderId) {
+        queryClient.removeQueries({ queryKey: ['vault', targetOrderId] });
+      }
+      queryClient.removeQueries({ queryKey: ['vault'] });
+    },
+    [queryClient]
+  );
+
+  // Bersihkan state & cache kredensial saat orderId berubah atau meninggalkan halaman
+  useEffect(() => {
+    return () => {
+      clearVaultCacheAndState(orderId);
+    };
+  }, [orderId, clearVaultCacheAndState]);
 
   const {
     data: vaultData,
@@ -55,6 +76,7 @@ export default function VaultPage() {
     enabled: Boolean(orderId) && isRevealed,
     gcTime: 0,
     staleTime: 0,
+    retry: false,
   });
 
   const vaultView = useMemo(() => {
@@ -63,19 +85,23 @@ export default function VaultPage() {
     const planObj = groupObj?.plan || orderObj?.plan || {};
     const productObj = planObj?.product || orderObj?.product || {};
 
-    const groupStatus =
+    const groupStatus = String(
       vaultData?.group_status ||
-      groupObj?.status ||
-      orderObj?.group_status ||
-      'WAITING_CREDENTIALS';
+        groupObj?.status ||
+        orderObj?.group_status ||
+        'WAITING_CREDENTIALS'
+    ).toUpperCase();
 
-    const accessType =
+    const accessType = String(
       vaultData?.access_type ||
-      planObj?.access_type ||
-      productObj?.access_type ||
-      'SHARED_LOGIN';
+        planObj?.access_type ||
+        productObj?.access_type ||
+        'SHARED_LOGIN'
+    ).toUpperCase();
 
     const credentials = vaultData?.credentials || vaultData?.credential || {};
+    const inviteInfo =
+      vaultData?.invite_info || vaultData?.inviteInfo || credentials?.invite_info || {};
 
     return {
       orderCode: orderObj?.order_code || orderObj?.order_number || `#${orderId}`,
@@ -89,10 +115,11 @@ export default function VaultPage() {
         groupObj?.credential_sla ||
         'Estimasi proses penyiapan kredensial/undangan 24–48 jam setelah grup aktif atau terverifikasi.',
       loginEmail:
+        credentials?.account_email ||
         credentials?.email ||
         credentials?.username ||
+        vaultData?.account_email ||
         vaultData?.email ||
-        vaultData?.username ||
         '-',
       passwordPlaintext:
         credentials?.password ||
@@ -105,17 +132,21 @@ export default function VaultPage() {
         vaultData?.slot_label ||
         'Profil Milik Anda',
       inviteEmail:
+        inviteInfo?.invite_email ||
+        inviteInfo?.email ||
         vaultData?.invite_email ||
         orderObj?.invite_email ||
-        credentials?.invite_email ||
         '-',
       inviteStatus: String(
-        vaultData?.invite_status ||
+        inviteInfo?.status ||
+          inviteInfo?.invite_status ||
+          vaultData?.invite_status ||
           orderObj?.invite_status ||
-          credentials?.invite_status ||
           'PENDING'
       ).toUpperCase(),
       activationGuide:
+        inviteInfo?.activation_guide ||
+        inviteInfo?.guide ||
         vaultData?.activation_guide ||
         productObj?.usage_guide ||
         'Buka email undangan dari penyedia layanan, lalu terima undangan menggunakan alamat email yang terdaftar.',
@@ -128,8 +159,7 @@ export default function VaultPage() {
       setIsRevealed(true);
       await refetch();
     } else {
-      setIsRevealed(false);
-      setShowPassword(false);
+      clearVaultCacheAndState(orderId);
     }
   };
 
@@ -159,13 +189,16 @@ export default function VaultPage() {
           <Button
             type="button"
             variant="secondary"
-            onClick={() => navigate(`/dashboard/orders/${orderId}`)}
+            onClick={() => {
+              clearVaultCacheAndState(orderId);
+              navigate(`/dashboard/orders/${orderId}`);
+            }}
           >
             <ArrowLeft className="mr-1.5 h-4 w-4" />
             Detail Pesanan
           </Button>
           <div>
-            <Heading level={1} className="text-2xl font-bold text-slate-900">
+            <Heading as="h1" className="text-2xl font-bold text-slate-900">
               Credential Vault — {vaultView.orderCode}
             </Heading>
             <Text className="text-sm text-slate-600">
@@ -185,8 +218,8 @@ export default function VaultPage() {
         <div className="flex items-start gap-2 text-xs">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Kredensial didekripsi dari server secara langsung tanpa disimpan ke cache memori,
-            Zustand, maupun localStorage browser.
+            Kredensial didekripsi dari server secara langsung dan dibersihkan otomatis saat
+            Vault ditutup, pesanan diganti, atau halaman ditinggalkan (tanpa localStorage/Zustand).
           </span>
         </div>
       </Alert>
@@ -196,8 +229,8 @@ export default function VaultPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2">
               <KeyRound className="h-5 w-5 text-[#023E8A]" />
-              <Heading level={2} className="text-base font-semibold text-slate-900">
-                Akses Akun & Undangan Patungan
+              <Heading as="h2" className="text-base font-semibold text-slate-900">
+                Akses Akun &amp; Undangan Patungan
               </Heading>
             </div>
 
@@ -205,12 +238,12 @@ export default function VaultPage() {
               {isRevealed ? (
                 <>
                   <EyeOff className="mr-1.5 h-4 w-4" />
-                  Tutup & Sembunyikan Vault
+                  Tutup &amp; Bersihkan Vault
                 </>
               ) : (
                 <>
                   <Eye className="mr-1.5 h-4 w-4" />
-                  Buka & Dekripsi Kredensial
+                  Buka &amp; Dekripsi Kredensial
                 </>
               )}
             </Button>
@@ -219,7 +252,7 @@ export default function VaultPage() {
           {!isRevealed ? (
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-6 text-center">
               <Lock className="mx-auto h-7 w-7 text-slate-500" />
-              <Heading level={3} className="mt-2 text-sm font-semibold text-slate-900">
+              <Heading as="h3" className="mt-2 text-sm font-semibold text-slate-900">
                 Vault Terkunci
               </Heading>
               <Text className="mx-auto mt-1 max-w-md text-xs text-slate-600">
@@ -239,7 +272,10 @@ export default function VaultPage() {
                 'Data kredensial tidak dapat dimuat dari server.'}
             </Alert>
           ) : vaultView.groupStatus === 'WAITING_CREDENTIALS' ? (
-            <Alert variant="warning" title="Kredensial Masih Menunggu Penyiapan (WAITING_CREDENTIALS)">
+            <Alert
+              variant="warning"
+              title="Kredensial Masih Menunggu Penyiapan (WAITING_CREDENTIALS)"
+            >
               <div className="space-y-1 text-xs">
                 <p>
                   Grup <strong className="font-semibold">{vaultView.groupCode}</strong> masih dalam
@@ -264,7 +300,7 @@ export default function VaultPage() {
               </div>
 
               <div className="rounded-xl border border-slate-200 p-4">
-                <Heading level={3} className="text-sm font-semibold text-slate-900">
+                <Heading as="h3" className="text-sm font-semibold text-slate-900">
                   Panduan Aktivasi Undangan
                 </Heading>
                 <Text className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-600">
@@ -282,7 +318,7 @@ export default function VaultPage() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <CopyField label="Email / Username Login" value={vaultView.loginEmail} />
+                <CopyField label="Email Akun Login" value={vaultView.loginEmail} />
 
                 <div className="space-y-2 rounded-xl border border-slate-200 p-3.5">
                   <div className="flex items-center justify-between gap-2">

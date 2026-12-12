@@ -5,11 +5,11 @@ import toast from 'react-hot-toast';
 import { MessageSquareWarning } from 'lucide-react';
 import {
   Alert,
+  Badge,
   Button,
   Card,
   CardBody,
   EmptyState,
-  FileUpload,
   FormField,
   Heading,
   Input,
@@ -17,12 +17,14 @@ import {
   Skeleton,
   StatusBadge,
   Text,
+  Textarea,
 } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
 import apiClient from '@/lib/apiClient';
 
 const ELIGIBLE_ORDER_STATUSES = ['ACTIVE', 'COMPLETED'];
+const MAX_ORDER_PAGES = 20;
 
 const COMPLAINT_CATEGORIES = [
   { value: 'PASSWORD_CHANGED', label: 'Password Akun Berubah / Tidak Bisa Login' },
@@ -31,11 +33,57 @@ const COMPLAINT_CATEGORIES = [
   { value: 'OTHER', label: 'Kendala Lainnya' },
 ];
 
-async function fetchEligibleOrders() {
-  const response = await apiClient.get('/orders');
-  const raw = response?.data?.data ?? response?.data ?? [];
-  const list = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
-  return list.filter((order) => ELIGIBLE_ORDER_STATUSES.includes(order?.status));
+function extractOrdersFromResponse(resData) {
+  const payload = resData?.data ?? resData ?? {};
+  const list = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.items)
+    ? payload.items
+    : Array.isArray(payload?.data)
+    ? payload.data
+    : [];
+
+  const meta = payload?.meta || resData?.meta || {};
+  const currentPage = Number(meta?.current_page ?? payload?.current_page ?? 1);
+  const lastPage = Number(meta?.last_page ?? payload?.last_page ?? 1);
+
+  return {
+    list,
+    currentPage: Math.max(1, currentPage),
+    lastPage: Math.max(1, lastPage),
+  };
+}
+
+async function fetchAllEligibleOrders() {
+  const collected = [];
+  let page = 1;
+  let lastPage = 1;
+
+  while (page <= lastPage && page <= MAX_ORDER_PAGES) {
+    const response = await apiClient.get('/orders', {
+      params: {
+        page,
+        per_page: 50,
+      },
+    });
+
+    const parsed = extractOrdersFromResponse(response?.data);
+    if (parsed.list.length === 0) {
+      break;
+    }
+
+    collected.push(...parsed.list);
+    lastPage = parsed.lastPage;
+    page += 1;
+  }
+
+  const seenIds = new Set();
+  return collected.filter((order) => {
+    const idKey = String(order?.id ?? '');
+    if (!idKey || seenIds.has(idKey)) return false;
+    seenIds.add(idKey);
+    return ELIGIBLE_ORDER_STATUSES.includes(String(order?.status || '').toUpperCase());
+  });
 }
 
 async function fetchComplaints() {
@@ -54,12 +102,11 @@ export default function ComplaintsPage() {
   const [category, setCategory] = useState('PASSWORD_CHANGED');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
-  const [attachment, setAttachment] = useState(null);
   const [formError, setFormError] = useState('');
 
   const { data: eligibleOrders = [], isLoading: isOrdersLoading } = useQuery({
-    queryKey: ['orders', 'complaint-eligible'],
-    queryFn: fetchEligibleOrders,
+    queryKey: ['orders', 'complaint-eligible', 'all-pages'],
+    queryFn: fetchAllEligibleOrders,
   });
 
   const {
@@ -97,24 +144,27 @@ export default function ComplaintsPage() {
 
   const createComplaintMutation = useMutation({
     mutationFn: async () => {
-      const formData = new FormData();
-      formData.append('order_id', activeOrderSelection);
-      formData.append('category', category);
-      formData.append('subject', subject.trim());
-      formData.append('description', description.trim());
-      if (attachment) {
-        formData.append('attachment', attachment);
-      }
+      const categoryLabel =
+        COMPLAINT_CATEGORIES.find((opt) => opt.value === category)?.label || category;
 
-      const response = await apiClient.post('/complaints', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      // Kategori disertakan secara informatif pada teks deskripsi karena field kategori/lampiran
+      // belum diproses tersendiri oleh endpoint backend saat ini.
+      const composedDescription = `[Kategori: ${categoryLabel}] ${description.trim()}`;
+
+      const payload = {
+        order_id: Number.isNaN(Number(activeOrderSelection))
+          ? activeOrderSelection
+          : Number(activeOrderSelection),
+        subject: subject.trim(),
+        description: composedDescription,
+      };
+
+      const response = await apiClient.post('/complaints', payload);
       return response?.data?.data ?? response?.data;
     },
     onSuccess: async () => {
       setSubject('');
       setDescription('');
-      setAttachment(null);
       setFormError('');
       toast.success('Pengaduan berhasil dikirim. Tim admin akan meninjau laporanmu.');
       await queryClient.invalidateQueries({ queryKey: ['complaints'] });
@@ -159,7 +209,7 @@ export default function ComplaintsPage() {
       <DynamicSeo title="Pusat Komplain & Kendala — Barengan.id" noindex />
 
       <div>
-        <Heading level={1} className="text-2xl font-bold text-slate-900">
+        <Heading as="h1" className="text-2xl font-bold text-slate-900">
           Komplain &amp; Bantuan Pesanan
         </Heading>
         <Text className="text-sm text-slate-600">
@@ -168,6 +218,15 @@ export default function ComplaintsPage() {
         </Text>
       </div>
 
+      <Alert variant="info" title="Catatan Pengiriman Kategori & Lampiran">
+        <span className="text-xs">
+          Saat ini backend belum memproses kolom kategori terpisah maupun unggahan lampiran
+          file pada tiket komplain. Pilihan kategori akan dicantumkan otomatis ke dalam
+          deskripsi laporan, dan lampiran file tidak dikirim agar tidak menimbulkan kesan
+          lampiran tersimpan.
+        </span>
+      </Alert>
+
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Kolom Kiri: Form Pengaduan */}
         <div className="lg:col-span-6">
@@ -175,7 +234,7 @@ export default function ComplaintsPage() {
             <CardBody className="space-y-4 p-5">
               <div className="flex items-center gap-2">
                 <MessageSquareWarning className="h-4 w-4 text-[#023E8A]" />
-                <Heading level={2} className="text-base font-semibold text-slate-900">
+                <Heading as="h2" className="text-base font-semibold text-slate-900">
                   Buat Pengaduan Baru
                 </Heading>
               </div>
@@ -188,7 +247,10 @@ export default function ComplaintsPage() {
                 </Alert>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">
-                  <FormField label="Pilih Pesanan (ACTIVE / COMPLETED)" htmlFor="complaint-order">
+                  <FormField
+                    label="Pilih Pesanan (ACTIVE / COMPLETED)"
+                    htmlFor="complaint-order"
+                  >
                     <Select
                       id="complaint-order"
                       value={activeOrderSelection}
@@ -218,23 +280,13 @@ export default function ComplaintsPage() {
                   </FormField>
 
                   <FormField label="Detail Kendala" htmlFor="complaint-description">
-                    <textarea
+                    <Textarea
                       id="complaint-description"
                       rows={4}
                       required
                       placeholder="Jelaskan kronologi kendala yang kamu alami..."
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#023E8A] focus:outline-none"
-                    />
-                  </FormField>
-
-                  <FormField label="Lampiran Bukti (Opsional)" htmlFor="complaint-attachment">
-                    <FileUpload
-                      file={attachment}
-                      onChange={setAttachment}
-                      accept="image/jpeg,image/png,image/webp,application/pdf"
-                      maxSizeLabel="Maksimal 2 MB (JPG, PNG, WEBP, PDF)"
                     />
                   </FormField>
 
@@ -263,7 +315,7 @@ export default function ComplaintsPage() {
         <div className="lg:col-span-6">
           <Card className="border border-slate-200 shadow-none">
             <CardBody className="space-y-4 p-5">
-              <Heading level={2} className="text-base font-semibold text-slate-900">
+              <Heading as="h2" className="text-base font-semibold text-slate-900">
                 Riwayat Komplain &amp; Balasan Admin
               </Heading>
 
@@ -314,11 +366,17 @@ export default function ComplaintsPage() {
                           <Text className="text-sm font-semibold text-slate-900">
                             {item.subject || item.title || `Komplain #${item.id}`}
                           </Text>
-                          {item.status ? <StatusBadge status={item.status} /> : null}
+                          <div className="flex items-center gap-2">
+                            {item.category ? <Badge>{item.category}</Badge> : null}
+                            {item.status ? <StatusBadge status={item.status} /> : null}
+                          </div>
                         </div>
 
                         <Text className="text-xs text-slate-500">
-                          Pesanan: <strong className="font-semibold text-slate-700">{orderRef}</strong>
+                          Pesanan:{' '}
+                          <strong className="font-semibold text-slate-700">
+                            {orderRef}
+                          </strong>
                         </Text>
 
                         <Text className="text-xs leading-relaxed text-slate-700">
