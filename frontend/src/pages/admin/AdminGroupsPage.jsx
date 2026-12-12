@@ -40,6 +40,19 @@ function normalizeGroupStatus(group) {
   return String(raw).trim().toUpperCase();
 }
 
+function getGroupSlaDeadline(group) {
+  return group?.credential_due_at || group?.sla_deadline || group?.due_at || null;
+}
+
+function getGroupCapacity(group) {
+  return (
+    group?.capacity_snapshot ??
+    group?.plan?.capacity ??
+    group?.capacity ??
+    '-'
+  );
+}
+
 export default function AdminGroupsPage() {
   const { data: groups = [], isLoading, isError, error } = useAdminGroups();
   const { data: plans = [], isLoading: isLoadingPlans } = useAdminPlansForGroup();
@@ -145,11 +158,19 @@ export default function AdminGroupsPage() {
     }
     setCreateError('');
 
-    await createGroupMutation.mutateAsync({
-      plan_id: Number(effectivePlanId),
-      status: 'OPEN',
-    });
-    handleCloseCreateModal();
+    try {
+      await createGroupMutation.mutateAsync({
+        plan_id: Number(effectivePlanId),
+        status: 'OPEN',
+      });
+      handleCloseCreateModal();
+    } catch (err) {
+      setCreateError(
+        err?.response?.data?.message ||
+          err?.message ||
+          'Gagal membuat grup baru.'
+      );
+    }
   }
 
   const columns = [
@@ -193,10 +214,12 @@ export default function AdminGroupsPage() {
           return <span className="text-xs text-slate-400">-</span>;
         }
         return (
-          <Countdown
-            targetDate={grp?.credential_due_at}
-            fallback="Belum diatur"
-          />
+          <span className="tabular-nums text-xs">
+            <Countdown
+              targetDate={getGroupSlaDeadline(grp)}
+              fallback="Belum diatur"
+            />
+          </span>
         );
       },
     },
@@ -205,9 +228,9 @@ export default function AdminGroupsPage() {
       label: 'Kapasitas',
       render: (grp) => {
         const filled = grp?.filled_slots ?? grp?.orders_count ?? 0;
-        const capacity = grp?.capacity_snapshot ?? '-';
+        const capacity = getGroupCapacity(grp);
         return (
-          <span className="text-xs font-medium text-slate-700">
+          <span className="tabular-nums text-xs font-medium text-slate-700">
             {filled} / {capacity}
           </span>
         );

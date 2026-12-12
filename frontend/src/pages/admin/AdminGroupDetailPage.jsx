@@ -34,6 +34,11 @@ function normalizeStatus(value, fallback = 'DRAFT') {
   return String(raw).trim().toUpperCase();
 }
 
+function isOrderPaidOrActive(order) {
+  const st = normalizeStatus(order?.status || order?.order_status, 'PENDING');
+  return st === 'PAID' || st === 'ACTIVE';
+}
+
 function hasSavedSharedCredentials(group) {
   const creds = group?.credentials || group?.shared_credentials || null;
   if (group?.has_credentials === true || group?.credentials_saved === true) {
@@ -70,6 +75,7 @@ export default function AdminGroupDetailPage() {
   const [notesOverride, setNotesOverride] = useState(null);
   const [accountPassword, setAccountPassword] = useState('');
   const [profileLabelEdits, setProfileLabelEdits] = useState({});
+  const [actionError, setActionError] = useState('');
 
   const [isActivateDialogOpen, setIsActivateDialogOpen] = useState(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
@@ -85,10 +91,7 @@ export default function AdminGroupDetailPage() {
   const orders = useMemo(() => extractOrders(group), [group]);
 
   const paidOrders = useMemo(() => {
-    return orders.filter((ord) => {
-      const st = normalizeStatus(ord?.status || ord?.order_status, 'PENDING');
-      return st === 'PAID' || st === 'ACTIVE';
-    });
+    return orders.filter((ord) => isOrderPaidOrActive(ord));
   }, [orders]);
 
   const creds = group?.credentials || group?.shared_credentials || {};
@@ -135,34 +138,65 @@ export default function AdminGroupDetailPage() {
   async function handleSubmitSharedCredentials(event) {
     event.preventDefault();
     if (accessType !== 'SHARED_LOGIN') return;
+    setActionError('');
 
     const profilesPayload = paidOrders.map((ord) => ({
       order_id: ord.id,
       profile_label: String(getOrderProfileLabel(ord)).trim(),
     }));
 
-    await saveCredentialsMutation.mutateAsync({
-      email: accountEmail.trim(),
-      password: accountPassword,
-      notes: notes.trim(),
-      profiles: profilesPayload,
-    });
-    setAccountPassword('');
+    try {
+      await saveCredentialsMutation.mutateAsync({
+        email: accountEmail.trim(),
+        password: accountPassword,
+        notes: notes.trim(),
+        profiles: profilesPayload,
+      });
+      setAccountPassword('');
+    } catch (err) {
+      setActionError(
+        err?.response?.data?.message ||
+          err?.message ||
+          'Gagal menyimpan kredensial akun bersama.'
+      );
+    }
   }
 
   async function handleMarkInviteSent(order) {
-    await markInviteSentMutation.mutateAsync({
-      orderId: order.id,
-      payload: {
-        invite_email: order.invite_email || order.user?.email || '',
-      },
-    });
+    if (!isOrderPaidOrActive(order)) return;
+    setActionError('');
+
+    try {
+      await markInviteSentMutation.mutateAsync({
+        orderId: order.id,
+        payload: {
+          invite_email: order.invite_email || order.user?.email || '',
+        },
+      });
+    } catch (err) {
+      setActionError(
+        err?.response?.data?.message ||
+          err?.message ||
+          'Gagal menandai undangan SENT.'
+      );
+    }
   }
 
   async function handleConfirmActivate() {
     if (!canActivate) return;
-    await activateGroupMutation.mutateAsync();
-    setIsActivateDialogOpen(false);
+    setActionError('');
+
+    try {
+      await activateGroupMutation.mutateAsync();
+      setIsActivateDialogOpen(false);
+    } catch (err) {
+      setIsActivateDialogOpen(false);
+      setActionError(
+        err?.response?.data?.message ||
+          err?.message ||
+          'Gagal mengaktifkan grup.'
+      );
+    }
   }
 
   function handleOpenCancelModal() {
@@ -185,11 +219,20 @@ export default function AdminGroupDetailPage() {
       return;
     }
     setCancelError('');
+    setActionError('');
 
-    await cancelEmergencyMutation.mutateAsync({
-      reason: trimmedReason,
-    });
-    handleCloseCancelModal();
+    try {
+      await cancelEmergencyMutation.mutateAsync({
+        reason: trimmedReason,
+      });
+      handleCloseCancelModal();
+    } catch (err) {
+      setCancelError(
+        err?.response?.data?.message ||
+          err?.message ||
+          'Gagal membatalkan grup darurat.'
+      );
+    }
   }
 
   const inviteColumns = [
@@ -229,6 +272,18 @@ export default function AdminGroupDetailPage() {
       label: 'Aksi',
       render: (ord) => {
         const sent = isOrderInviteSent(ord);
+        const eligible = isOrderPaidOrActive(ord);
+
+        if (!eligible) {
+          return (
+            <div className="text-right">
+              <span className="text-xs text-slate-400">
+                Order belum PAID/ACTIVE
+              </span>
+            </div>
+          );
+        }
+
         return (
           <div className="text-right">
             <Button
@@ -326,10 +381,12 @@ export default function AdminGroupDetailPage() {
           </div>
           <p className="mt-1 text-sm text-slate-500">
             Plan: {group?.plan?.name || group?.plan_name || '-'} • Kapasitas:{' '}
-            {orders.length} / {group?.capacity_snapshot ?? '-'}
+            <span className="tabular-nums">
+              {orders.length} / {group?.capacity_snapshot ?? group?.plan?.capacity ?? '-'}
+            </span>
           </p>
           {groupStatus === 'WAITING_CREDENTIALS' && group?.credential_due_at && (
-            <div className="mt-1 text-xs text-amber-700">
+            <div className="mt-1 text-xs text-amber-700 tabular-nums">
               SLA Kredensial:{' '}
               <Countdown targetDate={group.credential_due_at} />
             </div>
@@ -367,6 +424,12 @@ export default function AdminGroupDetailPage() {
           {error?.response?.data?.message ||
             error?.message ||
             'Terjadi kendala saat memuat detail grup.'}
+        </Alert>
+      )}
+
+      {actionError && (
+        <Alert variant="danger" title="Operasi Gagal">
+          {actionError}
         </Alert>
       )}
 
