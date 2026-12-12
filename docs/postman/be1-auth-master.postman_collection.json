@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b1a7e8f0-1234-4b5c-9d0e-be1authmaster",
     "name": "Barengan.id - BE-1 Auth, Catalog & Admin Master",
-    "description": "Koleksi endpoint BE-1: Auth Sanctum, Public Catalog, Customer & Admin Complaints, Admin Master CRUD, Dashboard Summary, dan Audit Logs.",
+    "description": "Koleksi lengkap endpoint BE-1 dengan contoh saved response (200/201, 403, 422) untuk integrasi Frontend dan demo.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -25,7 +25,23 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{base_url}}/auth/register"
-          }
+          },
+          "response": [
+            {
+              "name": "201 Created - Register Sukses",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Registrasi berhasil.\",\n  \"data\": {\n    \"token\": \"1|SanctumTokenContoh123\",\n    \"user\": {\n      \"id\": 2,\n      \"name\": \"Budi Santoso\",\n      \"email\": \"budi@example.com\",\n      \"role\": \"customer\",\n      \"balance\": \"0.00\"\n    }\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            },
+            {
+              "name": "422 Unprocessable Content - Validasi Gagal",
+              "status": "Unprocessable Content",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"error\",\n  \"message\": \"Validasi gagal.\",\n  \"errors\": {\n    \"email\": [\"The email has already been taken.\"]\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Login",
@@ -34,11 +50,27 @@
             "header": [{ "key": "Accept", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@barengan.id\",\n  \"password\": \"password\"\n}",
+              "raw": "{\n  \"email\": \"admin@barengan.id\",\n  \"password\": \"password123\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{base_url}}/auth/login"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Login Sukses",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Login berhasil.\",\n  \"data\": {\n    \"token\": \"2|AdminTokenContoh456\",\n    \"user\": {\n      \"id\": 1,\n      \"name\": \"Admin Barengan\",\n      \"email\": \"admin@barengan.id\",\n      \"role\": \"admin\",\n      \"balance\": \"0.00\"\n    }\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            },
+            {
+              "name": "422 Unprocessable Content - Format Email Salah",
+              "status": "Unprocessable Content",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"error\",\n  \"message\": \"Validasi gagal.\",\n  \"errors\": {\n    \"email\": [\"The email field must be a valid email address.\"]\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Me (Profile & Balance)",
@@ -49,7 +81,16 @@
               { "key": "Authorization", "value": "Bearer {{customer_token}}" }
             ],
             "url": "{{base_url}}/auth/me"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Profil User",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Data profil berhasil diambil.\",\n  \"data\": {\n    \"id\": 2,\n    \"name\": \"Budi Santoso\",\n    \"email\": \"budi@example.com\",\n    \"role\": \"customer\",\n    \"balance\": \"50000.00\"\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Logout",
@@ -60,7 +101,16 @@
               { "key": "Authorization", "value": "Bearer {{customer_token}}" }
             ],
             "url": "{{base_url}}/auth/logout"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Logout Sukses",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Logout berhasil.\",\n  \"data\": null,\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         }
       ]
     },
@@ -73,7 +123,16 @@
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
             "url": "{{base_url}}/public/categories"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Daftar Kategori",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar kategori berhasil dimuat.\",\n  \"data\": [\n    { \"id\": 1, \"name\": \"Desain & Kreatif\", \"slug\": \"desain-kreatif\", \"published_products_count\": 2 }\n  ],\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "List Products (Search & Filter)",
@@ -81,7 +140,16 @@
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
             "url": "{{base_url}}/public/products?search=canva&category=desain&page=1"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Daftar Produk Terpublikasi",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar produk berhasil dimuat.\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Canva Pro Team\",\n      \"slug\": \"canva-pro-team\",\n      \"publish_status\": \"PUBLISHED\"\n    }\n  ],\n  \"meta\": { \"current_page\": 1, \"last_page\": 1, \"per_page\": 12, \"total\": 1 },\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Product Detail by Slug",
@@ -89,7 +157,16 @@
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
             "url": "{{base_url}}/public/products/canva-pro-team"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Detail Produk",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Detail produk berhasil dimuat.\",\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Canva Pro Team\",\n    \"slug\": \"canva-pro-team\",\n    \"plans\": [],\n    \"faqs\": []\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Catalog Availability (AI & Polling)",
@@ -97,7 +174,16 @@
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
             "url": "{{base_url}}/public/catalog/availability"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Ringkasan Stok Slot",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Ketersediaan slot berhasil dimuat.\",\n  \"data\": [],\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "List FAQs",
@@ -105,7 +191,16 @@
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
             "url": "{{base_url}}/public/faqs"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Daftar FAQ",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar FAQ berhasil dimuat.\",\n  \"data\": [],\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         }
       ]
     },
@@ -121,7 +216,23 @@
               { "key": "Authorization", "value": "Bearer {{customer_token}}" }
             ],
             "url": "{{base_url}}/complaints"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Daftar Komplain Customer",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar komplain Anda berhasil diambil.\",\n  \"data\": [],\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            },
+            {
+              "name": "403 Forbidden - Role Bukan Customer",
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"error\",\n  \"message\": \"Forbidden. Anda tidak memiliki hak akses untuk fitur ini.\",\n  \"errors\": { \"code\": \"ROLE_FORBIDDEN\" },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Create Complaint",
@@ -137,7 +248,23 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{base_url}}/complaints"
-          }
+          },
+          "response": [
+            {
+              "name": "201 Created - Tiket Komplain Terkirim",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Tiket komplain berhasil dikirim.\",\n  \"data\": {\n    \"id\": 1,\n    \"subject\": \"Kendala Akses Akun\",\n    \"status\": \"OPEN\"\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            },
+            {
+              "name": "422 Unprocessable Content - Status Order Belum ACTIVE",
+              "status": "Unprocessable Content",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"error\",\n  \"message\": \"Komplain hanya dapat dibuat untuk order berstatus ACTIVE atau COMPLETED.\",\n  \"errors\": { \"code\": \"INVALID_ORDER_STATUS\" },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         }
       ]
     },
@@ -153,18 +280,23 @@
               { "key": "Authorization", "value": "Bearer {{admin_token}}" }
             ],
             "url": "{{base_url}}/admin/dashboard"
-          }
-        },
-        {
-          "name": "Categories - List",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
-            ],
-            "url": "{{base_url}}/admin/categories"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Statistik Dashboard Admin",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Statistik dashboard admin dimuat.\",\n  \"data\": {\n    \"pending_order_proofs_count\": 2,\n    \"pending_topup_proofs_count\": 1,\n    \"closing_groups_count\": 1,\n    \"waiting_credentials_count\": 2,\n    \"sla_warning_groups_count\": 1,\n    \"open_complaints_count\": 1,\n    \"active_groups_count\": 4\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            },
+            {
+              "name": "403 Forbidden - Customer Akses Admin",
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"error\",\n  \"message\": \"Forbidden. Anda tidak memiliki hak akses untuk fitur ini.\",\n  \"errors\": { \"code\": \"ROLE_FORBIDDEN\" },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Categories - Create",
@@ -180,18 +312,23 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{base_url}}/admin/categories"
-          }
-        },
-        {
-          "name": "Products - List",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
-            ],
-            "url": "{{base_url}}/admin/products"
-          }
+          },
+          "response": [
+            {
+              "name": "201 Created - Kategori Dibuat",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Kategori berhasil dibuat.\",\n  \"data\": { \"id\": 5, \"name\": \"AI Tools\", \"slug\": \"ai-tools\" },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            },
+            {
+              "name": "422 Unprocessable Content - Nama Kosong",
+              "status": "Unprocessable Content",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"error\",\n  \"message\": \"Validasi gagal.\",\n  \"errors\": { \"name\": [\"The name field is required.\"] },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Products - Create (FormData + Thumbnail)",
@@ -211,10 +348,26 @@
               ]
             },
             "url": "{{base_url}}/admin/products"
-          }
+          },
+          "response": [
+            {
+              "name": "201 Created - Produk Draft Dibuat",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Produk berhasil dibuat.\",\n  \"data\": { \"id\": 10, \"name\": \"CapCut Pro\", \"slug\": \"capcut-pro\", \"publish_status\": \"DRAFT\" },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            },
+            {
+              "name": "403 Forbidden - Akses Ditolak",
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"error\",\n  \"message\": \"Forbidden. Anda tidak memiliki hak akses untuk fitur ini.\",\n  \"errors\": { \"code\": \"ROLE_FORBIDDEN\" },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
-          "name": "Products - Publish / Update",
+          "name": "Products - Publish / Update (POST + _method=PUT)",
           "request": {
             "method": "POST",
             "header": [
@@ -229,10 +382,19 @@
               ]
             },
             "url": "{{base_url}}/admin/products/1"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Produk Dipublikasikan",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Produk berhasil diperbarui.\",\n  \"data\": { \"id\": 1, \"name\": \"Canva Pro Team\", \"publish_status\": \"PUBLISHED\" },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
-          "name": "Plans - Create",
+          "name": "Plans - List & Create",
           "request": {
             "method": "POST",
             "header": [
@@ -241,54 +403,27 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product_id\": 1,\n  \"name\": \"1 Bulan\",\n  \"duration_days\": 30,\n  \"capacity\": 5,\n  \"price_per_slot\": 25000,\n  \"open_duration_hours\": 24,\n  \"access_type\": \"INVITE\"\n}",
+              "raw": "{\n  \"product_id\": 1,\n  \"name\": \"1 Bulan\",\n  \"duration_days\": 30,\n  \"capacity\": 5,\n  \"price_per_slot\": 25000,\n  \"access_type\": \"INVITE\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{base_url}}/admin/plans"
-          }
-        },
-        {
-          "name": "FAQs - Create",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"product_id\": 1,\n  \"question\": \"Apakah akun bergaransi?\",\n  \"answer\": \"Ya, garansi penuh selama masa aktif grup.\",\n  \"sort_order\": 1\n}",
-              "options": { "raw": { "language": "json" } }
+          },
+          "response": [
+            {
+              "name": "201 Created - Plan dengan Relasi Product",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Plan berhasil dibuat.\",\n  \"data\": {\n    \"id\": 1,\n    \"product_id\": 1,\n    \"product\": { \"id\": 1, \"name\": \"Canva Pro Team\", \"slug\": \"canva-pro-team\", \"publish_status\": \"PUBLISHED\" },\n    \"name\": \"1 Bulan\",\n    \"open_duration_hours\": 72\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
             },
-            "url": "{{base_url}}/admin/faqs"
-          }
-        },
-        {
-          "name": "Admin Complaints - List",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
-            ],
-            "url": "{{base_url}}/admin/complaints"
-          }
-        },
-        {
-          "name": "Admin Complaints - Reply & Resolve",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"admin_reply\": \"Kredensial baru telah diperbarui di Vault Anda.\",\n  \"status\": \"RESOLVED\"\n}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": "{{base_url}}/admin/complaints/1"
-          }
+            {
+              "name": "422 Unprocessable Content - Kapasitas Tidak Valid",
+              "status": "Unprocessable Content",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"error\",\n  \"message\": \"Validasi gagal.\",\n  \"errors\": { \"capacity\": [\"The capacity field must be at least 1.\"] },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         },
         {
           "name": "Admin Audit Logs",
@@ -299,7 +434,16 @@
               { "key": "Authorization", "value": "Bearer {{admin_token}}" }
             ],
             "url": "{{base_url}}/admin/audit-logs"
-          }
+          },
+          "response": [
+            {
+              "name": "200 OK - Riwayat Audit Log",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar audit log berhasil diambil.\",\n  \"data\": [\n    { \"id\": 1, \"action\": \"PRODUCT_PUBLISHED\", \"entity_type\": \"Product\", \"entity_id\": \"1\" }\n  ],\n  \"meta\": { \"current_page\": 1, \"last_page\": 1, \"per_page\": 20, \"total\": 1 },\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+            }
+          ]
         }
       ]
     }
