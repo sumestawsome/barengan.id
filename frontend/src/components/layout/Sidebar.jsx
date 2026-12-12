@@ -1,27 +1,29 @@
 import {
   CheckCircle2,
   ClipboardList,
-  KeyRound,
   Layers,
   LayoutDashboard,
   MessageSquareWarning,
   Package,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
+import { Badge } from '@/components/ui';
+import adminMenu from '@/config/adminMenu';
 import { cn } from '@/lib/cn';
 
-const ADMIN_MENUS = [
-  { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, end: true },
-  { label: 'Produk & Paket', to: '/admin/products', icon: Package },
-  { label: 'Kategori & FAQ', to: '/admin/categories', icon: Layers },
-  { label: 'Moderasi Grup', to: '/admin/groups', icon: Users },
-  { label: 'Verifikasi Pembayaran', to: '/admin/verifications', icon: CheckCircle2 },
-  { label: 'Vault Kredensial', to: '/admin/provisioning', icon: KeyRound },
-  { label: 'Komplain', to: '/admin/complaints', icon: MessageSquareWarning },
-  { label: 'Audit Log', to: '/admin/audit-logs', icon: ClipboardList },
-];
+const ICON_MAP = {
+  dashboard: LayoutDashboard,
+  products: Package,
+  categories: Layers,
+  verifications: CheckCircle2,
+  'topup-verifications': Wallet,
+  groups: Users,
+  complaints: MessageSquareWarning,
+  'audit-logs': ClipboardList,
+};
 
 /**
  * Navigasi vertikal Backpage Admin yang responsif (drawer mobile + fixed desktop).
@@ -51,14 +53,34 @@ export default function Sidebar({ isOpen = false, onClose }) {
         </button>
       </div>
 
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        {ADMIN_MENUS.map((item) => {
-          const Icon = item.icon;
+      <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Menu Admin">
+        {adminMenu.map((item) => {
+          const Icon = ICON_MAP[item.id] || LayoutDashboard;
+
+          if (!item.enabled) {
+            return (
+              <div
+                key={item.id}
+                aria-disabled="true"
+                title="Fitur belum tersedia atau masih menunggu integrasi."
+                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm text-slate-400 bg-slate-50/70 cursor-not-allowed select-none"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <Badge variant="neutral" className="shrink-0 text-[10px]">
+                  {item.badge || 'Segera'}
+                </Badge>
+              </div>
+            );
+          }
+
           return (
             <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
+              key={item.id}
+              to={item.path}
+              end={Boolean(item.end)}
               onClick={onClose}
               className={({ isActive }) =>
                 cn(

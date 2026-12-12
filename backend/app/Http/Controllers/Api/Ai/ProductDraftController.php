@@ -13,11 +13,7 @@ use Throwable;
 
 class ProductDraftController extends Controller
 {
-    public function __construct(
-        private ProductDraftService $productDraftService
-    ) {}
-
-    public function generate(Request $request): JsonResponse
+    public function generate(Request $request, ProductDraftService $productDraftService): JsonResponse
     {
         $validated = $request->validate([
             'prompt' => ['required', 'string', 'min:5', 'max:1000'],
@@ -33,7 +29,7 @@ class ProductDraftController extends Controller
         }
 
         try {
-            $draft = $this->productDraftService->generateDraft(
+            $draft = $productDraftService->generateDraft(
                 $validated['prompt'],
                 $categoryName !== null ? (string) $categoryName : null
             );

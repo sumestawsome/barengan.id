@@ -6,6 +6,8 @@
  */
 
 use App\Http\Controllers\Api\Admin\VerificationController;
+use App\Http\Controllers\Api\Admin\GroupController;
+use App\Http\Controllers\Api\Admin\ProvisioningController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
@@ -16,6 +18,21 @@ Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
 
     Route::get('/admin/topups', [VerificationController::class, 'topupsQueue']);
     Route::post('/admin/topups/{walletTxId}/verify', [VerificationController::class, 'verifyTopup']);
+
+    // Group Management
+    Route::get('/admin/groups', [GroupController::class, 'index']);
+    Route::post('/admin/groups', [GroupController::class, 'store']);
+    Route::get('/admin/groups/{id}', [GroupController::class, 'show']);
+    Route::post('/admin/groups/{id}/cancel', [GroupController::class, 'cancel']);
+
+    // Provisioning & Activation (Sesuai docs/api-contract.md)
+    Route::post('/admin/provisioning/{groupId}/credentials', [ProvisioningController::class, 'storeCredentials']);
+    Route::patch('/admin/provisioning/orders/{orderId}/invite', [ProvisioningController::class, 'updateInvite']);
+    Route::post('/admin/provisioning/{groupId}/activate', [ProvisioningController::class, 'activate']);
+
+    // Alias kompatibilitas task sheet BE2-04
+    Route::post('/admin/groups/{groupId}/credentials', [ProvisioningController::class, 'storeCredentials']);
+    Route::post('/admin/groups/{groupId}/activate', [ProvisioningController::class, 'activate']);
 
     Route::get('/admin/proofs/{id}/image', [VerificationController::class, 'streamImage']);
 });

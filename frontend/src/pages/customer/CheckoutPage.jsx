@@ -2,18 +2,23 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { AlertCircle, CheckCircle2, ShieldAlert, Wallet } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, Wallet } from 'lucide-react';
 import {
+  Alert,
   Badge,
   Button,
   Card,
+  CardBody,
   Checkbox,
   Countdown,
   EmptyState,
+  Heading,
   Input,
   Skeleton,
   StatusBadge,
+  Text,
 } from '@/components/ui';
+import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
 import { useProductDetail } from '@/features/catalog/hooks';
 import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
@@ -91,7 +96,10 @@ export default function CheckoutPage() {
     if (targetGroupId) {
       return groups.find((g) => Number(g.id) === Number(targetGroupId)) || null;
     }
-    return groups.find((g) => g.status === 'OPEN' && Number(g.remaining_slots ?? 0) > 0) || null;
+    return (
+      groups.find((g) => g.status === 'OPEN' && Number(g.remaining_slots ?? 0) > 0) ||
+      null
+    );
   }, [selectedPlan, targetGroupId]);
 
   const accessType = selectedPlan?.access_type || product?.access_type || 'INVITE';
@@ -111,8 +119,7 @@ export default function CheckoutPage() {
 
   const checkoutMutation = useMutation({
     mutationFn: async (payload) => {
-      const endpoint =
-        activeMode === 'REQUEST' ? '/groups/request' : '/checkout';
+      const endpoint = activeMode === 'REQUEST' ? '/groups/request' : '/checkout';
       const response = await apiClient.post(endpoint, payload);
       return response?.data?.data ?? response?.data;
     },
@@ -120,11 +127,16 @@ export default function CheckoutPage() {
       clearPendingIntent();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['product', productSlug] }),
+        queryClient.invalidateQueries({ queryKey: ['orders'] }),
         queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),
       ]);
 
       const orderId =
-        data?.order?.id ?? data?.order_id ?? data?.id ?? data?.data?.id;
+        data?.order?.id ??
+        data?.data?.order?.id ??
+        data?.order_id ??
+        data?.id ??
+        data?.data?.id;
 
       if (activePaymentMethod === 'BANK_TRANSFER') {
         navigate(orderId ? `/payment/${orderId}` : '/orders');
@@ -168,13 +180,17 @@ export default function CheckoutPage() {
         return;
       }
       if (Number(selectedGroup.remaining_slots ?? 0) <= 0) {
-        setFormError('Slot grup sudah penuh. Silakan pilih grup lain atau request grup baru.');
+        setFormError(
+          'Slot grup sudah penuh. Silakan pilih grup lain atau request grup baru.'
+        );
         return;
       }
     }
 
     if (accessType === 'INVITE' && !isValidEmail(inviteEmail)) {
-      setFormError('Masukkan format email undangan (invite_email) yang valid untuk akses INVITE.');
+      setFormError(
+        'Masukkan format email undangan (invite_email) yang valid untuk akses INVITE.'
+      );
       return;
     }
 
@@ -212,6 +228,7 @@ export default function CheckoutPage() {
   if (isProductLoading || isUserLoading) {
     return (
       <PageContainer className="space-y-6 py-6">
+        <DynamicSeo title="Checkout — Barengan.id" noindex />
         <Skeleton className="h-32 w-full rounded-2xl" />
         <div className="grid gap-6 lg:grid-cols-12">
           <Skeleton className="h-80 rounded-xl lg:col-span-7" />
@@ -224,6 +241,7 @@ export default function CheckoutPage() {
   if (!productSlug || isProductError || !product || !selectedPlan) {
     return (
       <PageContainer className="py-10">
+        <DynamicSeo title="Checkout — Barengan.id" noindex />
         <EmptyState
           title="Data checkout tidak tersedia"
           description={
@@ -243,14 +261,18 @@ export default function CheckoutPage() {
 
   return (
     <PageContainer className="space-y-6 py-6">
+      <DynamicSeo title={`Checkout ${product.name} — Barengan.id`} noindex />
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            {activeMode === 'REQUEST' ? 'Checkout Request Grup Baru' : 'Checkout & Reservasi Slot'}
-          </h1>
-          <p className="text-sm text-slate-600">
+          <Heading as="h1" className="text-2xl font-bold text-slate-900">
+            {activeMode === 'REQUEST'
+              ? 'Checkout Request Grup Baru'
+              : 'Checkout & Reservasi Slot'}
+          </Heading>
+          <Text className="text-sm text-slate-600">
             Konfirmasi detail paket, email undangan, dan metode pembayaran sebelum slot dikunci.
-          </p>
+          </Text>
         </div>
         <Badge>{accessType}</Badge>
       </div>
@@ -259,182 +281,215 @@ export default function CheckoutPage() {
         {/* Kolom Kiri: Form Detail & Pembayaran */}
         <div className="space-y-6 lg:col-span-7">
           {accessType === 'INVITE' ? (
-            <Card className="space-y-3 border border-slate-200 p-5 shadow-none">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Email Undangan (Invite Email)
-                </h2>
-                <p className="text-xs text-slate-600">
-                  Wajib diisi karena paket ini menggunakan metode akses INVITE.
-                </p>
-              </div>
-              <Input
-                type="email"
-                required
-                placeholder="contoh@email.com"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-              />
+            <Card className="border border-slate-200 shadow-none">
+              <CardBody className="space-y-3 p-5">
+                <div>
+                  <Heading as="h2" className="text-base font-semibold text-slate-900">
+                    Email Undangan (Invite Email)
+                  </Heading>
+                  <Text className="text-xs text-slate-600">
+                    Wajib diisi karena paket ini menggunakan metode akses INVITE.
+                  </Text>
+                </div>
+                <Input
+                  type="email"
+                  required
+                  placeholder="contoh@email.com"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                />
+              </CardBody>
             </Card>
           ) : null}
 
-          <Card className="space-y-4 border border-slate-200 p-5 shadow-none">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">Metode Pembayaran</h2>
-              <p className="text-xs text-slate-600">
-                Pilih salah satu metode pembayaran (tidak mendukung split payment).
-              </p>
-            </div>
+          <Card className="border border-slate-200 shadow-none">
+            <CardBody className="space-y-4 p-5">
+              <div>
+                <Heading as="h2" className="text-base font-semibold text-slate-900">
+                  Metode Pembayaran
+                </Heading>
+                <Text className="text-xs text-slate-600">
+                  Pilih salah satu metode pembayaran (tidak mendukung split payment).
+                </Text>
+              </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('BANK_TRANSFER')}
-                className={cn(
-                  'rounded-xl border p-4 text-left transition-colors',
-                  activePaymentMethod === 'BANK_TRANSFER'
-                    ? 'border-[#023E8A] bg-blue-50/40 ring-2 ring-[#023E8A]/15'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-slate-900">
-                    Transfer Bank Manual
-                  </span>
-                  {activePaymentMethod === 'BANK_TRANSFER' ? (
-                    <CheckCircle2 className="h-4 w-4 text-[#023E8A]" />
-                  ) : null}
-                </div>
-                <p className="mt-1 text-xs text-slate-600">
-                  Lanjut ke instruksi transfer pada halaman pembayaran pesanan.
-                </p>
-              </button>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('BANK_TRANSFER')}
+                  className={cn(
+                    'rounded-xl border p-4 text-left transition-colors',
+                    activePaymentMethod === 'BANK_TRANSFER'
+                      ? 'border-[#023E8A] bg-blue-50/40 ring-2 ring-[#023E8A]/15'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  )}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-slate-900">
+                      Transfer Bank Manual
+                    </span>
+                    {activePaymentMethod === 'BANK_TRANSFER' ? (
+                      <CheckCircle2 className="h-4 w-4 text-[#023E8A]" />
+                    ) : null}
+                  </div>
+                  <Text className="mt-1 text-xs text-slate-600">
+                    Lanjut ke instruksi transfer pada halaman pembayaran pesanan.
+                  </Text>
+                </button>
 
-              <button
-                type="button"
-                disabled={!isWalletEnough}
-                onClick={() => isWalletEnough && setPaymentMethod('WALLET')}
-                className={cn(
-                  'rounded-xl border p-4 text-left transition-colors',
-                  !isWalletEnough
-                    ? 'cursor-not-allowed border-slate-200 bg-slate-50 opacity-60'
-                    : activePaymentMethod === 'WALLET'
-                    ? 'border-[#023E8A] bg-blue-50/40 ring-2 ring-[#023E8A]/15'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-                    <Wallet className="h-4 w-4 text-[#023E8A]" />
-                    Saldo Dompet
-                  </span>
-                  {activePaymentMethod === 'WALLET' ? (
-                    <CheckCircle2 className="h-4 w-4 text-[#023E8A]" />
+                <button
+                  type="button"
+                  disabled={!isWalletEnough}
+                  onClick={() => isWalletEnough && setPaymentMethod('WALLET')}
+                  className={cn(
+                    'rounded-xl border p-4 text-left transition-colors',
+                    !isWalletEnough
+                      ? 'cursor-not-allowed border-slate-200 bg-slate-50 opacity-60'
+                      : activePaymentMethod === 'WALLET'
+                      ? 'border-[#023E8A] bg-blue-50/40 ring-2 ring-[#023E8A]/15'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  )}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                      <Wallet className="h-4 w-4 text-[#023E8A]" />
+                      Saldo Dompet
+                    </span>
+                    {activePaymentMethod === 'WALLET' ? (
+                      <CheckCircle2 className="h-4 w-4 text-[#023E8A]" />
+                    ) : null}
+                  </div>
+                  <Text className="mt-1 text-xs text-slate-600">
+                    Saldo saat ini:{' '}
+                    <span className="font-semibold tabular-nums text-slate-900">
+                      {isUserError ? 'Tidak tersedia' : formatRupiah(walletBalance)}
+                    </span>
+                  </Text>
+                  {!isWalletEnough ? (
+                    <Text className="mt-1 text-xs font-medium text-red-600">
+                      Saldo kurang dari harga paket ({formatRupiah(livePrice)})
+                    </Text>
                   ) : null}
-                </div>
-                <p className="mt-1 text-xs text-slate-600">
-                  Saldo saat ini:{' '}
-                  <span className="font-semibold tabular-nums text-slate-900">
-                    {isUserError ? 'Tidak tersedia' : formatRupiah(walletBalance)}
-                  </span>
-                </p>
-                {!isWalletEnough ? (
-                  <p className="mt-1 text-xs font-medium text-red-600">
-                    Saldo kurang dari harga paket ({formatRupiah(livePrice)})
-                  </p>
-                ) : null}
-              </button>
-            </div>
+                </button>
+              </div>
+            </CardBody>
           </Card>
 
-          <Card className="space-y-3 border border-slate-200 p-5 shadow-none">
-            <div className="flex items-start gap-2.5">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#023E8A]" />
-              <div className="text-xs leading-relaxed text-slate-600">
-                Pastikan data sudah sesuai. Jika terjadi pembatalan atau refund sesuai ketentuan,
-                dana refund hanya dikreditkan ke saldo dompet di Barengan.id.
+          <Card className="border border-slate-200 shadow-none">
+            <CardBody className="space-y-3 p-5">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#023E8A]" />
+                <Text className="text-xs leading-relaxed text-slate-600">
+                  Pastikan data sudah sesuai. Jika terjadi pembatalan atau refund sesuai
+                  ketentuan, dana refund hanya dikreditkan ke saldo dompet di Barengan.id.
+                </Text>
               </div>
-            </div>
 
-            <label className="flex cursor-pointer items-start gap-2.5 pt-1">
-              <Checkbox
-                checked={termsAccepted}
-                onChange={(e) => setTermsAccepted(e.target.checked)}
-              />
-              <span className="text-xs font-medium text-slate-800">
-                Saya menyetujui kebijakan bahwa refund hanya masuk ke saldo dompet (tanpa withdraw)
-              </span>
-            </label>
+              <div className="pt-1">
+                <Checkbox
+                  id="checkout-terms"
+                  checked={termsAccepted}
+                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  label="Saya menyetujui kebijakan bahwa refund hanya masuk ke saldo dompet (tanpa withdraw)"
+                />
+              </div>
+            </CardBody>
           </Card>
 
           {formError ? (
-            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-medium text-red-700">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-              <span>{formError}</span>
-            </div>
+            <Alert variant="danger" title="Gagal Memproses Checkout">
+              {formError}
+            </Alert>
           ) : null}
         </div>
 
         {/* Kolom Kanan: Ringkasan Harga Terbaru dari Server */}
         <div className="lg:col-span-5">
-          <Card className="space-y-4 border border-slate-200 p-5 shadow-none">
-            <h2 className="text-base font-semibold text-slate-900">Ringkasan Pesanan</h2>
+          <Card className="border border-slate-200 shadow-none">
+            <CardBody className="space-y-4 p-5">
+              <Heading as="h2" className="text-base font-semibold text-slate-900">
+                Ringkasan Pesanan
+              </Heading>
 
-            <div className="space-y-2 border-b border-slate-100 pb-4 text-sm">
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Produk</span>
-                <span className="font-semibold text-slate-900">{product.name}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Paket</span>
-                <span className="font-medium text-slate-800">
-                  {selectedPlan.name || `${selectedPlan.duration_days} Hari`}
-                </span>
-              </div>
-              {activeMode === 'JOIN' && selectedGroup ? (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">Grup</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-slate-900">{selectedGroup.code}</span>
-                      <StatusBadge status={selectedGroup.status} />
-                    </div>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">Sisa Slot</span>
-                    <span className="font-semibold tabular-nums text-slate-900">
-                      {selectedGroup.remaining_slots} slot
-                    </span>
-                  </div>
-                  {selectedGroup.expires_at ? (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500">Batas Waktu Grup</span>
-                      <Countdown targetTime={selectedGroup.expires_at} onExpire={() => refetchProduct()} />
-                    </div>
-                  ) : null}
-                </>
-              ) : (
+              <div className="space-y-2 border-b border-slate-100 pb-4 text-sm">
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Mode</span>
-                  <span className="font-medium text-slate-800">Request Grup Baru</span>
+                  <Text as="span" className="text-slate-500">
+                    Produk
+                  </Text>
+                  <Text as="span" className="font-semibold text-slate-900">
+                    {product.name}
+                  </Text>
                 </div>
-              )}
-            </div>
+                <div className="flex justify-between gap-2">
+                  <Text as="span" className="text-slate-500">
+                    Paket
+                  </Text>
+                  <Text as="span" className="font-medium text-slate-800">
+                    {selectedPlan.name || `${selectedPlan.duration_days} Hari`}
+                  </Text>
+                </div>
+                {activeMode === 'JOIN' && selectedGroup ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <Text as="span" className="text-slate-500">
+                        Grup
+                      </Text>
+                      <div className="flex items-center gap-1.5">
+                        <Text as="span" className="font-semibold text-slate-900">
+                          {selectedGroup.code}
+                        </Text>
+                        <StatusBadge status={selectedGroup.status} />
+                      </div>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <Text as="span" className="text-slate-500">
+                        Sisa Slot
+                      </Text>
+                      <Text as="span" className="font-semibold tabular-nums text-slate-900">
+                        {selectedGroup.remaining_slots} slot
+                      </Text>
+                    </div>
+                    {selectedGroup.expires_at ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <Text as="span" className="text-slate-500">
+                          Batas Waktu Grup
+                        </Text>
+                        <Countdown
+                          targetTime={selectedGroup.expires_at}
+                          onExpire={() => refetchProduct()}
+                        />
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="flex justify-between gap-2">
+                    <Text as="span" className="text-slate-500">
+                      Mode
+                    </Text>
+                    <Text as="span" className="font-medium text-slate-800">
+                      Request Grup Baru
+                    </Text>
+                  </div>
+                )}
+              </div>
 
-            <div className="flex items-baseline justify-between pt-1">
-              <span className="text-sm font-semibold text-slate-700">Total Tagihan (Server)</span>
-              <span className="text-xl font-bold tabular-nums text-[#023E8A]">
-                {formatRupiah(livePrice)}
-              </span>
-            </div>
+              <div className="flex items-baseline justify-between pt-1">
+                <Text as="span" className="text-sm font-semibold text-slate-700">
+                  Total Tagihan (Server)
+                </Text>
+                <Text as="span" className="text-xl font-bold tabular-nums text-[#023E8A]">
+                  {formatRupiah(livePrice)}
+                </Text>
+              </div>
 
-            <Button
-              type="submit"
-              disabled={checkoutMutation.isPending}
-              className="w-full"
-            >
-              {checkoutMutation.isPending ? 'Memproses...' : 'Konfirmasi & Lanjutkan'}
-            </Button>
+              <Button
+                type="submit"
+                disabled={checkoutMutation.isPending}
+                className="w-full"
+              >
+                {checkoutMutation.isPending ? 'Memproses...' : 'Konfirmasi & Lanjutkan'}
+              </Button>
+            </CardBody>
           </Card>
         </div>
       </form>

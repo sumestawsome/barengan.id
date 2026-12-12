@@ -78,10 +78,16 @@ export default function CatalogPage() {
   } = useCatalogFilterStore();
 
   const [searchDraft, setSearchDraft] = useState(search);
+  const [prevSearch, setPrevSearch] = useState(search);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [products, setProducts] = useState(FALLBACK_PRODUCTS);
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
+
+  if (prevSearch !== search) {
+    setPrevSearch(search);
+    setSearchDraft(search);
+  }
 
   const categoryOptions = useMemo(
     () =>
@@ -91,10 +97,6 @@ export default function CatalogPage() {
       })),
     [categories]
   );
-
-  useEffect(() => {
-    setSearchDraft(search);
-  }, [search]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -174,6 +176,7 @@ export default function CatalogPage() {
 
   const handleReset = () => {
     setSearchDraft('');
+    setPrevSearch('');
     resetFilters();
   };
 
