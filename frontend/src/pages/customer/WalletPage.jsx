@@ -1,0 +1,395 @@
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import { Plus, ShieldAlert, Wallet } from 'lucide-react';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  EmptyState,
+  FileUpload,
+  FormField,
+  Heading,
+  Input,
+  Skeleton,
+  StatCard,
+  StatusBadge,
+  Text,
+} from '@/components/ui';
+import DynamicSeo from '@/components/common/DynamicSeo';
+import PageContainer from '@/components/layout/PageContainer';
+import apiClient from '@/lib/apiClient';
+
+const ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+];
+const MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+
+const LEDGER_TYPE_LABELS = {
+  TOPUP: 'Top-Up',
+  CHECKOUT_DEBIT: 'Debit Checkout',
+  REFUND: 'Refund',
+  PAYMENT_CREDIT: 'Kredit Pembayaran',
+  ADJUSTMENT: 'Penyesuaian',
+};
+
+const LEDGER_STATUS_VARIANTS = {
+  PENDING: 'warning',
+  POSTED: 'success',
+  REJECTED: 'danger',
+};
+
+function formatRupiah(amount) {
+  const num = Number(amount || 0);
+  return `Rp ${num.toLocaleString('id-ID')}`;
+}
+
+async function fetchCurrentUser() {
+  const response = await apiClient.get('/auth/me');
+  return response?.data?.data ?? response?.data ?? null;
+}
+
+async function fetchWalletData() {
+  const response = await apiClient.get('/wallet');
+  return response?.data?.data ?? response?.data ?? {};
+}
+
+function normalizeLedgerRows(walletData) {
+  const rawList =
+    walletData?.transactions ??
+    walletData?.ledger ??
+    walletData?.mutations ??
+    walletData?.items ??
+    [];
+  return Array.isArray(rawList) ? rawList : [];
+}
+
+export default function WalletPage() {
+  const queryClient = useQueryClient();
+
+  const { data: currentUser } = useQuery({
+    queryKey: ['auth', 'me'],
+    queryFn: fetchCurrentUser,
+    retry: false,
+  });
+
+  const {
+    data: walletData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['wallet'],
+    queryFn: fetchWalletData,
+  });
+
+  const [isTopupOpen, setIsTopupOpen] = useState(false);
+  const [amountInput, setAmountInput] = useState('');
+  const [proofFile, setProofFile] = useState(null);
+  const [fileError, setFileError] = useState('');
+  const [formError, setFormError] = useState('');
+
+  const balance = useMemo(() => {
+    return Number(
+      walletData?.balance ??
+        walletData?.wallet_balance ??
+        currentUser?.wallet_balance ??
+        currentUser?.balance ??
+        currentUser?.wallet?.balance ??
+        0
+    );
+  }, [walletData, currentUser]);
+
+  const ledgerItems = useMemo(() => normalizeLedgerRows(walletData), [walletData]);
+
+  const handleFileChange = (selectedFile) => {
+    setFileError('');
+    setFormError('');
+
+    if (!selectedFile) {
+      setProofFile(null);
+      return;
+    }
+
+    if (!ALLOWED_MIME_TYPES.includes(selectedFile.type)) {
+      setProofFile(null);
+      setFileError('Format bukti transfer harus JPG, PNG, WEBP, atau PDF.');
+      return;
+    }
+
+    if (selectedFile.size > MAX_FILE_SIZE_BYTES) {
+      setProofFile(null);
+      setFileError('Ukuran bukti transfer maksimal 2 MB.');
+      return;
+    }
+
+    setProofFile(selectedFile);
+  };
+
+  const topupMutation = useMutation({
+    mutationFn: async () => {
+      const formData = new FormData();
+      formData.append('amount', String(Number(amountInput)));
+      formData.append('amount_declared', String(Number(amountInput)));
+      formData.append('proof_file', proofFile);
+      formData.append('idempotency_key', crypto.randomUUID());
+
+      const response = await apiClient.post('/wallet/topup', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return response?.data?.data ?? response?.data;
+    },
+    onSuccess: async () => {
+      setAmountInput('');
+      setProofFile(null);
+      setFileError('');
+      setFormError('');
+      setIsTopupOpen(false);
+      toast.success('Permintaan Top-Up terkirim (status PENDING) dan menunggu verifikasi admin.');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['wallet'] }),
+        queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),
+        queryClient.invalidateQueries({ queryKey: ['auth-me'] }),
+      ]);
+      await refetch();
+    },
+    onError: (err) => {
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Gagal mengajukan top-up saldo.';
+      setFormError(msg);
+      toast.error(msg);
+    },
+  });
+
+  const handleTopupSubmit = async (e) => {
+    e.preventDefault();
+    setFormError('');
+
+    const numericAmount = Number(amountInput);
+    if (!numericAmount || numericAmount <= 0) {
+      setFormError('Masukkan nominal top-up yang valid.');
+      return;
+    }
+
+    if (!proofFile) {
+      setFileError('Unggah bukti transfer terlebih dahulu (JPG, PNG, WEBP, atau PDF, maks 2 MB).');
+      return;
+    }
+
+    await topupMutation.mutateAsync();
+  };
+
+  if (isLoading) {
+    return (
+      <PageContainer className="space-y-6 py-6">
+        <DynamicSeo title="Dompet & Mutasi Saldo — Barengan.id" noindex />
+        <Skeleton className="h-28 w-full rounded-2xl" />
+        <Skeleton className="h-72 w-full rounded-xl" />
+      </PageContainer>
+    );
+  }
+
+  if (isError) {
+    return (
+      <PageContainer className="py-10">
+        <DynamicSeo title="Dompet & Mutasi Saldo — Barengan.id" noindex />
+        <EmptyState
+          title="Gagal memuat data dompet"
+          description={
+            error?.response?.data?.message ||
+            error?.message ||
+            'Saldo dan riwayat mutasi dompet belum dapat dimuat.'
+          }
+          action={
+            <Button type="button" onClick={() => refetch()}>
+              Coba Muat Ulang
+            </Button>
+          }
+        />
+      </PageContainer>
+    );
+  }
+
+  return (
+    <PageContainer className="space-y-6 py-6">
+      <DynamicSeo title="Dompet & Mutasi Saldo — Barengan.id" noindex />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Heading level={1} className="text-2xl font-bold text-slate-900">
+            Dompet Saya
+          </Heading>
+          <Text className="text-sm text-slate-600">
+            Kelola saldo kredit patungan, ajukan top-up, dan pantau mutasi ledger.
+          </Text>
+        </div>
+
+        <Button
+          type="button"
+          onClick={() => {
+            setFormError('');
+            setIsTopupOpen((prev) => !prev);
+          }}
+        >
+          <Plus className="mr-1.5 h-4 w-4" />
+          {isTopupOpen ? 'Tutup Form Top-Up' : 'Top-Up Saldo'}
+        </Button>
+      </div>
+
+      <Alert variant="info" title="Kebijakan Saldo Dompet">
+        <div className="flex items-start gap-2 text-xs">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Saldo hanya untuk kredit belanja di Barengan.id (tanpa withdraw). Dana refund dari
+            transaksi yang memenuhi syarat juga dikreditkan ke saldo dompet ini.
+          </span>
+        </div>
+      </Alert>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <StatCard
+          label="Saldo Dompet Saat Ini"
+          value={formatRupiah(balance)}
+          icon={<Wallet className="h-5 w-5 text-[#023E8A]" />}
+          helperText="Dapat digunakan saat checkout atau ganti metode pembayaran"
+        />
+      </div>
+
+      {isTopupOpen ? (
+        <Card className="border border-slate-200 shadow-none">
+          <CardBody className="space-y-4 p-5">
+            <div>
+              <Heading level={2} className="text-base font-semibold text-slate-900">
+                Form Top-Up Saldo Dompet
+              </Heading>
+              <Text className="text-xs text-slate-600">
+                Masukkan nominal transfer dan unggah bukti pembayaran (maksimal 2 MB).
+              </Text>
+            </div>
+
+            <form onSubmit={handleTopupSubmit} className="space-y-4">
+              <FormField label="Nominal Top-Up (Rp)" htmlFor="topup-amount">
+                <Input
+                  id="topup-amount"
+                  type="number"
+                  min="1000"
+                  step="1"
+                  required
+                  placeholder="Contoh: 50000"
+                  value={amountInput}
+                  onChange={(e) => setAmountInput(e.target.value)}
+                />
+              </FormField>
+
+              <FormField label="Bukti Transfer" htmlFor="topup-proof-file">
+                <FileUpload
+                  file={proofFile}
+                  onChange={handleFileChange}
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  maxSizeLabel="Maksimal 2 MB (JPG, PNG, WEBP, PDF)"
+                  error={fileError}
+                />
+              </FormField>
+
+              {formError ? (
+                <Alert variant="danger" title="Gagal Mengajukan Top-Up">
+                  {formError}
+                </Alert>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={topupMutation.isPending}
+                  onClick={() => setIsTopupOpen(false)}
+                >
+                  Batal
+                </Button>
+                <Button type="submit" disabled={topupMutation.isPending}>
+                  {topupMutation.isPending ? 'Mengirim Top-Up...' : 'Kirim Permintaan Top-Up'}
+                </Button>
+              </div>
+            </form>
+          </CardBody>
+        </Card>
+      ) : null}
+
+      <Card className="border border-slate-200 shadow-none">
+        <CardBody className="space-y-4 p-5">
+          <Heading level={2} className="text-base font-semibold text-slate-900">
+            Riwayat Mutasi Ledger
+          </Heading>
+
+          {ledgerItems.length === 0 ? (
+            <EmptyState
+              title="Belum ada mutasi saldo"
+              description="Riwayat top-up, debit checkout, dan refund akan tampil di sini."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <th className="px-3 py-2.5">Tanggal</th>
+                    <th className="px-3 py-2.5">Jenis</th>
+                    <th className="px-3 py-2.5">Keterangan</th>
+                    <th className="px-3 py-2.5">Status</th>
+                    <th className="px-3 py-2.5 text-right">Nominal</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {ledgerItems.map((entry, idx) => {
+                    const rawType = String(entry?.type || entry?.entry_type || 'ADJUSTMENT').toUpperCase();
+                    const rawStatus = String(entry?.status || 'POSTED').toUpperCase();
+                    const amount = Number(entry?.amount ?? 0);
+                    const isDebit = rawType === 'CHECKOUT_DEBIT' || amount < 0;
+                    const createdLabel = entry?.created_at
+                      ? new Date(entry.created_at).toLocaleString('id-ID')
+                      : '-';
+
+                    return (
+                      <tr key={entry?.id ?? idx} className="hover:bg-slate-50/60">
+                        <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
+                          {createdLabel}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <Badge>{LEDGER_TYPE_LABELS[rawType] || rawType}</Badge>
+                        </td>
+                        <td className="px-3 py-3 text-xs text-slate-700">
+                          {entry?.description || entry?.note || entry?.reference_code || '-'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <StatusBadge
+                            status={rawStatus}
+                            variant={LEDGER_STATUS_VARIANTS[rawStatus] || 'default'}
+                          />
+                        </td>
+                        <td
+                          className={`whitespace-nowrap px-3 py-3 text-right text-xs font-semibold tabular-nums ${
+                            isDebit ? 'text-red-600' : 'text-emerald-700'
+                          }`}
+                        >
+                          {isDebit ? '-' : '+'}
+                          {formatRupiah(Math.abs(amount))}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardBody>
+      </Card>
+    </PageContainer>
+  );
+}
