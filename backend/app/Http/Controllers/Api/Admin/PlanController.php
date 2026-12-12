@@ -51,13 +51,15 @@ class PlanController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
+        $defaultOpenHours = max(1, (int) round((float) config('barengan.group_open_hours', 72)));
+
         $plan = Plan::create([
             'product_id' => $validated['product_id'],
             'name' => $validated['name'],
             'duration_days' => $validated['duration_days'],
             'capacity' => $validated['capacity'],
             'price_per_slot' => $validated['price_per_slot'],
-            'open_duration_hours' => $validated['open_duration_hours'] ?? 24,
+            'open_duration_hours' => $validated['open_duration_hours'] ?? $defaultOpenHours,
             'access_type' => $validated['access_type'],
             'is_active' => $validated['is_active'] ?? true,
         ]);
@@ -72,7 +74,7 @@ class PlanController extends Controller
         );
 
         return ApiResponse::success(
-            new PlanResource($plan),
+            new PlanResource($plan->load('product')),
             'Plan berhasil dibuat.',
             201
         );
@@ -81,7 +83,7 @@ class PlanController extends Controller
     public function show(Plan $plan): JsonResponse
     {
         return ApiResponse::success(
-            new PlanResource($plan),
+            new PlanResource($plan->load('product')),
             'Detail plan berhasil diambil.'
         );
     }
@@ -94,14 +96,18 @@ class PlanController extends Controller
             'duration_days' => ['sometimes', 'required', 'integer', 'min:1'],
             'capacity' => ['sometimes', 'required', 'integer', 'min:1'],
             'price_per_slot' => ['sometimes', 'required', 'numeric', 'min:0'],
-            'open_duration_hours' => ['sometimes', 'required', 'integer', 'min:1'],
+            'open_duration_hours' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'access_type' => ['sometimes', 'required', Rule::in([AccessType::INVITE->value, AccessType::SHARED_LOGIN->value])],
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        if (array_key_exists('open_duration_hours', $validated) && $validated['open_duration_hours'] === null) {
+            $validated['open_duration_hours'] = max(1, (int) round((float) config('barengan.group_open_hours', 72)));
+        }
+
         $oldValues = $plan->toArray();
         $plan->update($validated);
-        $freshPlan = $plan->fresh();
+        $freshPlan = $plan->fresh()->load('product');
 
         $this->auditLogger->log(
             $request->user()?->id,
