@@ -7,28 +7,29 @@
 
 use App\Http\Controllers\Api\Customer\CheckoutController;
 use App\Http\Controllers\Api\Customer\OrderController;
-use App\Http\Controllers\Api\Customer\PaymentProofController; 
-use App\Http\Controllers\Api\Customer\WalletController; 
-use App\Http\Controllers\Api\Customer\VaultController;      
+use App\Http\Controllers\Api\Customer\PaymentProofController;
+use App\Http\Controllers\Api\Customer\VaultController;
+use App\Http\Controllers\Api\Customer\WalletController;
+use App\Http\Middleware\LazyDeadlineEvaluation;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', LazyDeadlineEvaluation::class])->group(function () {
     // Groups & Checkout
-    Route::post('/groups/request', [CheckoutController::class, 'requestGroup']);
-    Route::post('/checkout', [CheckoutController::class, 'checkout']);
+    Route::post('/groups/request', [CheckoutController::class, 'requestGroup'])->name('groups.request');
+    Route::post('/checkout', [CheckoutController::class, 'checkout'])->name('checkout.store');
 
     // Orders
-    Route::get('/orders', [OrderController::class, 'index']);
-    Route::get('/orders/{id}', [OrderController::class, 'show']);
-    Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel']);
-    Route::post('/orders/{id}/switch-to-wallet', [OrderController::class, 'switchToWallet']);
+    Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+    Route::get('/orders/{id}', [OrderController::class, 'show'])->name('orders.show');
+    Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
+    Route::post('/orders/{id}/switch-to-wallet', [OrderController::class, 'switchToWallet'])->name('orders.switch-to-wallet');
 
     // Customer
-    Route::post('/orders/{id}/proof', [PaymentProofController::class, 'store']);
-    Route::post('/payment-proofs', [PaymentProofController::class, 'store']); // Kompatibilitas api-contract.md
-    Route::get('/wallet', [WalletController::class, 'index']);
-    Route::post('/wallet/topup', [WalletController::class, 'topup']);
+    Route::post('/orders/{id}/proof', [PaymentProofController::class, 'store'])->name('orders.proof');
+    Route::post('/payment-proofs', [PaymentProofController::class, 'store'])->name('payment-proofs.store'); // Kompatibilitas api-contract.md
+    Route::get('/wallet', [WalletController::class, 'index'])->name('wallet.index');
+    Route::post('/wallet/topup', [WalletController::class, 'topup'])->name('wallet.topup');
 
     // Credential Vault
-    Route::get('/vault/orders/{orderId}', [VaultController::class, 'show']);
+    Route::get('/vault/orders/{orderId}', [VaultController::class, 'show'])->name('vault.orders.show');
 });

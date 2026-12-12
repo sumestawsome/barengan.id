@@ -5,12 +5,13 @@
  * Tambahkan: /admin/verifications/*, /admin/topups/*, /admin/proofs/{id}/image, /admin/groups/*, /admin/provisioning/*
  */
 
-use App\Http\Controllers\Api\Admin\VerificationController;
 use App\Http\Controllers\Api\Admin\GroupController;
 use App\Http\Controllers\Api\Admin\ProvisioningController;
+use App\Http\Controllers\Api\Admin\VerificationController;
+use App\Http\Middleware\LazyDeadlineEvaluation;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
+Route::middleware(['auth:sanctum', 'role:admin', LazyDeadlineEvaluation::class])->group(function () {
     // Verifications & Top-Ups (Sesuai docs/api-contract.md)
     Route::get('/admin/verifications', [VerificationController::class, 'ordersQueue']);
     Route::post('/admin/verifications/{proofId}/approve', [VerificationController::class, 'approveOrder']);
