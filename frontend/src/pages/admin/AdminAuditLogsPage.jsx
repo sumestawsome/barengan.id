@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from "react";
+﻿import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api/client";
 
@@ -410,3 +410,4 @@ export default function AdminAuditLogsPage() {
     </div>
   );
 }
+

@@ -157,7 +157,7 @@ export default function AdminPlansPage() {
         price_per_slot: Number(plan.price_per_slot),
         open_duration_hours: Number(plan.open_duration_hours),
         access_type: plan.access_type || 'INVITE',
-        is_active: !Boolean(plan.is_active),
+        is_active: !plan.is_active,
       },
     });
   }
@@ -414,3 +414,4 @@ export default function AdminPlansPage() {
     </div>
   );
 }
+
