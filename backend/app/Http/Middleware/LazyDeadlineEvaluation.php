@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Enums\GroupStatus;
+use App\Enums\OrderStatus;
+use App\Models\Group;
+use App\Models\Order;
+use Carbon\CarbonInterface;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
+
+class LazyDeadlineEvaluation
+{
+    /**
+     * Mengevaluasi tenggat waktu (hold_expires_at, revision_expires_at, expires_at, grace_ends_at)
+     * secara pasif sebelum request checkout/upload bukti/aksi order diproses.
+     * Berfungsi sebagai defense-in-depth jika Cron Scheduler sempat terlambat atau mati.
+     */
+    public function handle(Request $request, Closure $next): Response
+    {
+        $now = now('UTC');
+
+        // 1. Jika request menargetkan grup tertentu (misal POST /checkout atau GET /groups/{id})
+        $groupId = $request->input('group_id') ?? $request->route('groupId') ?? null;
+        if (! $groupId && $request->routeIs('groups.show')) {
+            $groupId = $request->route('id');
+        }
+
+        if ($groupId && is_numeric($groupId)) {
+            $this->evaluateGroup((int) $groupId, $now);
+        }
+
+        // 2. Jika request menargetkan order tertentu (misal POST /payment-proofs, /orders/{id}/proof, cancel, switch-to-wallet)
+        $orderId = $request->input('order_id') ?? $request->route('orderId') ?? null;
+        if (! $orderId && ($request->routeIs('orders.*') || $request->routeIs('vault.orders.show') || $request->is('api/v1/orders/*'))) {
+            $orderId = $request->route('id');
+        }
+
+        if ($orderId && is_numeric($orderId)) {
+            $expiredMessage = $this->evaluateOrder((int) $orderId, $now);
+            if ($expiredMessage !== null && $request->isMethod('post')) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => $expiredMessage,
+                    'errors' => [
+                        'code' => 'DEADLINE_EXPIRED',
+                    ],
+                    'server_time' => $now->toIso8601ZuluString(),
+                ], 422);
+            }
+        }
+
+        return $next($request);
+    }
+
+    private function evaluateGroup(int $groupId, CarbonInterface $now): void
+    {
+        DB::transaction(function () use ($groupId, $now): void {
+            /** @var Group|null $group */
+            $group = Group::query()->whereKey($groupId)->lockForUpdate()->first();
+            if (! $group) {
+                return;
+            }
+
+            // Bersihkan order hold / revisi yang sudah lewat tenggat pada grup ini
+            Order::query()
+                ->where('group_id', $group->id)
+                ->where('status', OrderStatus::AWAITING_PAYMENT)
+                ->whereNotNull('hold_expires_at')
+                ->where('hold_expires_at', '<=', $now)
+                ->update([
+                    'status' => OrderStatus::CANCELLED,
+                    'cancel_reason' => 'Batas waktu pembayaran (hold) telah habis.',
+                ]);
+
+            Order::query()
+                ->where('group_id', $group->id)
+                ->where('status', OrderStatus::REVISION_REQUIRED)
+                ->whereNotNull('revision_expires_at')
+                ->where('revision_expires_at', '<=', $now)
+                ->update([
+                    'status' => OrderStatus::CANCELLED,
+                    'cancel_reason' => 'Batas waktu revisi bukti pembayaran telah habis.',
+                ]);
+
+            if ($group->status === GroupStatus::OPEN && $group->expires_at && $group->expires_at->lte($now)) {
+                $committedCount = Order::query()
+                    ->where('group_id', $group->id)
+                    ->whereIn('status', [OrderStatus::PAID, OrderStatus::PENDING_VERIFICATION])
+                    ->count();
+
+                if ($committedCount >= $group->capacity_snapshot) {
+                    $graceSeconds = (int) round((float) config('barengan.closing_grace_hours', 12) * 3600);
+                    $group->update([
+                        'status' => GroupStatus::CLOSING,
+                        'grace_ends_at' => $now->copy()->addSeconds($graceSeconds),
+                    ]);
+                } else {
+                    $group->update([
+                        'status' => GroupStatus::EXPIRED,
+                        'cancel_reason' => 'Kuota grup tidak terpenuhi hingga batas waktu pengumpulan.',
+                    ]);
+                }
+            } elseif ($group->status === GroupStatus::CLOSING && $group->grace_ends_at && $group->grace_ends_at->lte($now)) {
+                $paidCount = Order::query()
+                    ->where('group_id', $group->id)
+                    ->where('status', OrderStatus::PAID)
+                    ->count();
+
+                if ($paidCount >= $group->capacity_snapshot) {
+                    $slaSeconds = (int) round((float) config('barengan.credential_sla_hard_hours', 48) * 3600);
+                    $group->update([
+                        'status' => GroupStatus::WAITING_CREDENTIALS,
+                        'full_at' => $group->full_at ?? $now,
+                        'credential_due_at' => $now->copy()->addSeconds($slaSeconds),
+                    ]);
+                } else {
+                    $group->update([
+                        'status' => GroupStatus::EXPIRED,
+                        'cancel_reason' => 'Masa tenggang verifikasi CLOSING habis dan kuota lunas belum terpenuhi.',
+                    ]);
+                }
+            } elseif ($group->status === GroupStatus::ACTIVE && $group->ends_at && $group->ends_at->lte($now)) {
+                $group->update(['status' => GroupStatus::COMPLETED]);
+                Order::query()
+                    ->where('group_id', $group->id)
+                    ->where('status', OrderStatus::ACTIVE)
+                    ->update(['status' => OrderStatus::COMPLETED]);
+            }
+        });
+    }
+
+    private function evaluateOrder(int $orderId, CarbonInterface $now): ?string
+    {
+        return DB::transaction(function () use ($orderId, $now): ?string {
+            /** @var Order|null $order */
+            $order = Order::query()->whereKey($orderId)->lockForUpdate()->first();
+            if (! $order) {
+                return null;
+            }
+
+            if ($order->group_id) {
+                $this->evaluateGroup($order->group_id, $now);
+                $order->refresh();
+            }
+
+            if ($order->status === OrderStatus::AWAITING_PAYMENT && $order->hold_expires_at && $order->hold_expires_at->lte($now)) {
+                $order->update([
+                    'status' => OrderStatus::CANCELLED,
+                    'cancel_reason' => 'Batas waktu pembayaran (hold) telah habis.',
+                ]);
+
+                /** @var Group|null $group */
+                $group = Group::query()->whereKey($order->group_id)->lockForUpdate()->first();
+                if ($group && $group->status === GroupStatus::DRAFT) {
+                    $group->update([
+                        'status' => GroupStatus::CANCELLED,
+                        'cancel_reason' => 'Order peserta #1 kedaluwarsa sebelum pembayaran diverifikasi.',
+                    ]);
+                }
+
+                return 'Batas waktu pembayaran order telah habis dan order otomatis dibatalkan.';
+            }
+
+            if ($order->status === OrderStatus::REVISION_REQUIRED && $order->revision_expires_at && $order->revision_expires_at->lte($now)) {
+                $order->update([
+                    'status' => OrderStatus::CANCELLED,
+                    'cancel_reason' => 'Batas waktu revisi bukti pembayaran telah habis.',
+                ]);
+
+                /** @var Group|null $group */
+                $group = Group::query()->whereKey($order->group_id)->lockForUpdate()->first();
+                if ($group && $group->status === GroupStatus::DRAFT) {
+                    $group->update([
+                        'status' => GroupStatus::CANCELLED,
+                        'cancel_reason' => 'Revisi pembayaran peserta #1 kedaluwarsa.',
+                    ]);
+                }
+
+                return 'Batas waktu revisi bukti pembayaran telah habis dan order otomatis dibatalkan.';
+            }
+
+            return null;
+        });
+    }
+}
