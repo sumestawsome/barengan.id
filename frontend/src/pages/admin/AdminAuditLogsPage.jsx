@@ -1,6 +1,6 @@
 ﻿import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiClient } from "@/shared/api/client";
+import apiClient from "@/lib/apiClient";
 
 function normalizeAuditLogsResponse(raw) {
   if (!raw) return [];
@@ -410,4 +410,5 @@ export default function AdminAuditLogsPage() {
     </div>
   );
 }
+
 

@@ -11,6 +11,8 @@ import AdminVerificationPage from '@/pages/admin/AdminVerificationPage';
 import AdminTopupVerificationPage from '@/pages/admin/AdminTopupVerificationPage';
 import AdminGroupsPage from '@/pages/admin/AdminGroupsPage';
 import AdminGroupDetailPage from '@/pages/admin/AdminGroupDetailPage';
+import AdminComplaintsPage from '@/pages/admin/AdminComplaintsPage';
+import AdminAuditLogsPage from '@/pages/admin/AdminAuditLogsPage';
 
 export const adminRoutes = [
   {
@@ -33,6 +35,8 @@ export const adminRoutes = [
       { path: 'topup-verifications', element: <AdminTopupVerificationPage /> },
       { path: 'groups', element: <AdminGroupsPage /> },
       { path: 'groups/:id', element: <AdminGroupDetailPage /> },
+      { path: 'complaints', element: <AdminComplaintsPage /> },
+      { path: 'audit-logs', element: <AdminAuditLogsPage /> },
     ],
   },
 ];
