@@ -1,6 +1,6 @@
 ﻿import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiClient } from "@/shared/api/client";
+import apiClient from "@/lib/apiClient";
 
 const STATUS_TABS = [
   { key: "ALL", label: "Semua" },
@@ -551,4 +551,5 @@ export default function AdminComplaintsPage() {
     </div>
   );
 }
+
 
