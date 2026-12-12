@@ -1,5 +1,4 @@
-﻿import React from 'react';
-import Alert from '@/components/ui/Alert';
+﻿import Alert from '@/components/ui/Alert';
 import Card, { CardBody } from '@/components/ui/Card';
 import StatCard from '@/components/ui/StatCard';
 import { useAdminDashboardSummary } from '@/features/admin-master/hooks';
@@ -81,3 +80,5 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
+
+
