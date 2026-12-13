@@ -59,8 +59,8 @@ class GroupLifecycleService
 
         $now = now()->utc();
         $openHours = (float) (config('barengan.demo_mode')
-            ? config('barengan.open_duration_hours', 0.05)
-            : ($group->plan?->open_duration_hours ?? config('barengan.open_duration_hours', 72)));
+            ? config('barengan.group_open_hours', 0.08)
+            : ($group->plan?->open_duration_hours ?? config('barengan.group_open_hours', 72)));
 
         $group->update([
             'status' => GroupStatus::OPEN,

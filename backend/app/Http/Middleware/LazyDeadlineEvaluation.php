@@ -4,8 +4,10 @@ namespace App\Http\Middleware;
 
 use App\Enums\GroupStatus;
 use App\Enums\OrderStatus;
+use App\Enums\UserRole;
 use App\Models\Group;
 use App\Models\Order;
+use App\Models\User;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Http\Request;
@@ -14,16 +16,13 @@ use Symfony\Component\HttpFoundation\Response;
 
 class LazyDeadlineEvaluation
 {
-    /**
-     * Mengevaluasi tenggat waktu (hold_expires_at, revision_expires_at, expires_at, grace_ends_at)
-     * secara pasif sebelum request checkout/upload bukti/aksi order diproses.
-     * Berfungsi sebagai defense-in-depth jika Cron Scheduler sempat terlambat atau mati.
-     */
     public function handle(Request $request, Closure $next): Response
     {
         $now = now('UTC');
+        /** @var User|null $actor */
+        $actor = $request->user();
 
-        // 1. Jika request menargetkan grup tertentu (misal POST /checkout atau GET /groups/{id})
+        // 1. Evaluasi grup jika request menargetkan grup tertentu
         $groupId = $request->input('group_id') ?? $request->route('groupId') ?? null;
         if (! $groupId && $request->routeIs('groups.show')) {
             $groupId = $request->route('id');
@@ -33,14 +32,14 @@ class LazyDeadlineEvaluation
             $this->evaluateGroup((int) $groupId, $now);
         }
 
-        // 2. Jika request menargetkan order tertentu (misal POST /payment-proofs, /orders/{id}/proof, cancel, switch-to-wallet)
+        // 2. Evaluasi order jika request menargetkan order tertentu
         $orderId = $request->input('order_id') ?? $request->route('orderId') ?? null;
         if (! $orderId && ($request->routeIs('orders.*') || $request->routeIs('vault.orders.show') || $request->is('api/v1/orders/*'))) {
             $orderId = $request->route('id');
         }
 
         if ($orderId && is_numeric($orderId)) {
-            $expiredMessage = $this->evaluateOrder((int) $orderId, $now);
+            $expiredMessage = $this->evaluateOrder((int) $orderId, $now, $actor);
             if ($expiredMessage !== null && $request->isMethod('post')) {
                 return response()->json([
                     'status' => 'error',
@@ -65,8 +64,7 @@ class LazyDeadlineEvaluation
                 return;
             }
 
-            // Bersihkan order hold / revisi yang sudah lewat tenggat pada grup ini
-            Order::query()
+            $expiredHoldCount = Order::query()
                 ->where('group_id', $group->id)
                 ->where('status', OrderStatus::AWAITING_PAYMENT)
                 ->whereNotNull('hold_expires_at')
@@ -76,7 +74,7 @@ class LazyDeadlineEvaluation
                     'cancel_reason' => 'Batas waktu pembayaran (hold) telah habis.',
                 ]);
 
-            Order::query()
+            $expiredRevisionCount = Order::query()
                 ->where('group_id', $group->id)
                 ->where('status', OrderStatus::REVISION_REQUIRED)
                 ->whereNotNull('revision_expires_at')
@@ -85,6 +83,15 @@ class LazyDeadlineEvaluation
                     'status' => OrderStatus::CANCELLED,
                     'cancel_reason' => 'Batas waktu revisi bukti pembayaran telah habis.',
                 ]);
+
+            if ($group->status === GroupStatus::DRAFT && ($expiredHoldCount > 0 || $expiredRevisionCount > 0)) {
+                $group->update([
+                    'status' => GroupStatus::CANCELLED,
+                    'cancel_reason' => 'Order peserta #1 kedaluwarsa sebelum pembayaran diverifikasi.',
+                ]);
+
+                return;
+            }
 
             if ($group->status === GroupStatus::OPEN && $group->expires_at && $group->expires_at->lte($now)) {
                 $committedCount = Order::query()
@@ -133,20 +140,21 @@ class LazyDeadlineEvaluation
         });
     }
 
-    private function evaluateOrder(int $orderId, CarbonInterface $now): ?string
+    private function evaluateOrder(int $orderId, CarbonInterface $now, ?User $actor): ?string
     {
-        return DB::transaction(function () use ($orderId, $now): ?string {
+        return DB::transaction(function () use ($orderId, $now, $actor): ?string {
             /** @var Order|null $order */
             $order = Order::query()->whereKey($orderId)->lockForUpdate()->first();
             if (! $order) {
                 return null;
             }
 
-            if ($order->group_id) {
-                $this->evaluateGroup($order->group_id, $now);
-                $order->refresh();
+            // Ownership check: customer tidak boleh memicu mutasi deadline order milik customer lain
+            if ($actor && $actor->role !== UserRole::ADMIN && $order->user_id !== $actor->id) {
+                return null;
             }
 
+            // Cek tenggat order terlebih dahulu sebelum evaluateGroup()
             if ($order->status === OrderStatus::AWAITING_PAYMENT && $order->hold_expires_at && $order->hold_expires_at->lte($now)) {
                 $order->update([
                     'status' => OrderStatus::CANCELLED,
@@ -181,6 +189,10 @@ class LazyDeadlineEvaluation
                 }
 
                 return 'Batas waktu revisi bukti pembayaran telah habis dan order otomatis dibatalkan.';
+            }
+
+            if ($order->group_id) {
+                $this->evaluateGroup($order->group_id, $now);
             }
 
             return null;

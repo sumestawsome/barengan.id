@@ -73,7 +73,7 @@ class GroupController extends Controller
             'duration_days_snapshot' => $plan->duration_days,
             'access_type_snapshot'   => $plan->access_type,
             'opened_at'              => $now,
-            'expires_at'             => $now->copy()->addHours($plan->open_duration_hours ?? 72),
+            'expires_at'             => $now->copy()->addSeconds((int) round((float) (config('barengan.demo_mode') ? config('barengan.group_open_hours', 0.08) : ($plan->open_duration_hours ?? config('barengan.group_open_hours', 72))) * 3600)),
         ]);
 
         AuditLog::create([
