@@ -18,6 +18,16 @@ class PlanResource extends JsonResource
         return [
             'id' => $this->id,
             'product_id' => $this->product_id,
+            'product' => $this->whenLoaded('product', function () {
+                return [
+                    'id' => $this->product->id,
+                    'name' => $this->product->name,
+                    'slug' => $this->product->slug,
+                    'publish_status' => $this->product->publish_status instanceof BackedEnum
+                        ? $this->product->publish_status->value
+                        : $this->product->publish_status,
+                ];
+            }),
             'name' => $this->name,
             'duration_days' => (int) $this->duration_days,
             'capacity' => (int) $this->capacity,
