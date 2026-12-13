@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import AiProductGeneratorPanel from '../../components/ai/AiProductGeneratorPanel';
 import Button from '../../components/ui/Button';
@@ -33,36 +33,62 @@ export default function AdminProductFormPage() {
     return [{ value: '', label: 'Pilih Kategori' }, ...dynamicOptions];
   }, [categories]);
 
-  const [productForm, setProductForm] = useState({
-    category_id: '',
-    name: '',
-    slug: '',
-    short_description: '',
-    description: '',
-    usage_guide: '',
-    meta_title: '',
-    meta_description: '',
-    thumbnail: null,
-  });
-
-  useEffect(() => {
-    if (!isEditing || !products.length) return;
-    const found = products.find((item) => String(item.id) === String(id));
-    if (!found) return;
-
-    setProductForm((prev) => ({
-      ...prev,
-      category_id: String(found.category_id ?? found.category?.id ?? ''),
-      name: found.name ?? '',
-      slug: found.slug ?? '',
-      short_description: found.short_description ?? '',
-      description: found.description ?? '',
-      usage_guide: found.usage_guide ?? '',
-      meta_title: found.meta_title ?? '',
-      meta_description: found.meta_description ?? '',
-      thumbnail: null,
-    }));
+    const foundProduct = useMemo(() => {
+    if (!isEditing || !products.length) return null;
+    return products.find((item) => String(item.id) === String(id)) || null;
   }, [isEditing, id, products]);
+
+  const baseFormValues = useMemo(() => {
+    if (!foundProduct) {
+      return {
+        category_id: '',
+        name: '',
+        slug: '',
+        short_description: '',
+        description: '',
+        usage_guide: '',
+        meta_title: '',
+        meta_description: '',
+        thumbnail: null,
+      };
+    }
+
+    return {
+      category_id: String(foundProduct.category_id ?? foundProduct.category?.id ?? ''),
+      name: foundProduct.name ?? '',
+      slug: foundProduct.slug ?? '',
+      short_description: foundProduct.short_description ?? '',
+      description: foundProduct.description ?? '',
+      usage_guide: foundProduct.usage_guide ?? '',
+      meta_title: foundProduct.meta_title ?? '',
+      meta_description: foundProduct.meta_description ?? '',
+      thumbnail: null,
+    };
+  }, [foundProduct]);
+
+  const [formOverrides, setFormOverrides] = useState({});
+
+  const productForm = useMemo(
+    () => ({
+      ...baseFormValues,
+      ...formOverrides,
+    }),
+    [baseFormValues, formOverrides]
+  );
+
+  const setProductForm = (updater) => {
+    setFormOverrides((prev) => {
+      const currentCombined = {
+        ...baseFormValues,
+        ...prev,
+      };
+      const nextCombined =
+        typeof updater === 'function' ? updater(currentCombined) : updater;
+      return nextCombined;
+    });
+  };
+
+
 
   // Hanya mengisi field produk; tidak menyentuh price, capacity, maupun access_type
   const handleApplyDraft = (draftPayload) => {
@@ -246,3 +272,4 @@ export default function AdminProductFormPage() {
     </div>
   );
 }
+
