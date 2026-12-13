@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Alert from '@/components/ui/Alert';
 import Badge from '@/components/ui/Badge';
@@ -430,7 +430,7 @@ export default function AdminGroupDetailPage() {
                             {ord?.user?.name || ord?.customer_name || `Order #${ord.id}`}
                           </span>{' '}
                           <span className="text-slate-500">
-                            ({ord?.code || `#${ord.id}`})
+                            ({ord?.order_code || ord?.code || `#${ord.id}`})
                           </span>
                         </div>
                         <div className="w-full sm:w-64">
@@ -516,7 +516,7 @@ export default function AdminGroupDetailPage() {
                               {ord?.user?.name || ord?.customer_name || `Order #${ord?.id}`}
                             </p>
                             <p className="text-xs text-slate-500">
-                              {ord?.code || `Order #${ord?.id}`}
+                              {ord?.order_code || ord?.code || `Order #${ord?.id}`}
                             </p>
                           </div>
                         </TableCell>
@@ -583,7 +583,7 @@ export default function AdminGroupDetailPage() {
                   <TableRow key={ord.id}>
                     <TableCell>
                       <span className="font-medium text-slate-900">
-                        {ord?.code || `Order #${ord?.id}`}
+                        {ord?.order_code || ord?.code || `Order #${ord?.id}`}
                       </span>
                     </TableCell>
                     <TableCell>

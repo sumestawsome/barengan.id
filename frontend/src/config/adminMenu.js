@@ -34,22 +34,19 @@ const adminMenu = [
     id: 'groups',
     label: 'Grup & Provisioning',
     path: '/admin/groups',
-    enabled: false,
-    badge: 'Segera',
+    enabled: true,
   },
   {
     id: 'complaints',
     label: 'Komplain',
     path: '/admin/complaints',
-    enabled: false,
-    badge: 'Segera',
+    enabled: true,
   },
   {
     id: 'audit-logs',
     label: 'Audit Log',
     path: '/admin/audit-logs',
-    enabled: false,
-    badge: 'Segera',
+    enabled: true,
   },
 ];
 
