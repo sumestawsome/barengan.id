@@ -73,6 +73,8 @@ class CheckoutService
             if ($group->expires_at && $group->expires_at->lte($now)) {
                 throw new HttpException(422, 'Batas waktu pengumpulan peserta grup ini telah berakhir.');
             }
+        } elseif ($group->status === GroupStatus::WAITING_CREDENTIALS) {
+            throw new ConflictHttpException('Maaf, kuota grup baru saja penuh.');
         } else {
             throw new HttpException(422, 'Grup tidak sedang menerima pendaftaran peserta baru.');
         }
