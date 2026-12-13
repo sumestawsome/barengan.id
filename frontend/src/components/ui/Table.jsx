@@ -1,4 +1,4 @@
-﻿import { cn } from '@/lib/cn';
+import { cn } from '@/lib/cn';
 
 /**
  * Tabel data clean flat dengan pembungkus rounded-xl border-slate-200 dan divide-y.
