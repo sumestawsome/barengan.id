@@ -1,8 +1,41 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { Button, FormField, Input, PasswordInput } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
+
+function resolveLoginErrorMessage(err) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Terjadi konflik sesi atau status akun. Silakan muat ulang halaman lalu coba masuk kembali.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Akses masuk ditolak. Periksa status akun atau izin akses kamu.'
+    );
+  }
+
+  return (
+    data?.message ||
+    err?.message ||
+    'Gagal masuk. Periksa kembali email dan kata sandi kamu.'
+  );
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -36,11 +69,9 @@ export default function LoginPage() {
       const response = await login({ email, password });
       handleRedirectAfterLogin(response);
     } catch (err) {
-      setErrorMessage(
-        err?.response?.data?.message ||
-          err?.message ||
-          'Gagal masuk. Periksa kembali email dan kata sandi kamu.'
-      );
+      const msg = resolveLoginErrorMessage(err);
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }

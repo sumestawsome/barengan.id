@@ -53,6 +53,34 @@ function formatRupiah(amount) {
   return `Rp ${num.toLocaleString('id-ID')}`;
 }
 
+function resolveApiErrorMessage(err, fallbackMessage) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Terjadi konflik data atau status transaksi. Silakan muat ulang lalu coba lagi.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Anda tidak memiliki izin untuk melakukan tindakan ini.'
+    );
+  }
+
+  return data?.message || err?.message || fallbackMessage;
+}
+
 async function fetchWalletData(page = 1) {
   const response = await apiClient.get('/wallet', {
     params: {
@@ -242,10 +270,7 @@ export default function WalletPage() {
       await refreshMe();
     },
     onError: (err) => {
-      const msg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Gagal mengajukan top-up saldo.';
+      const msg = resolveApiErrorMessage(err, 'Gagal mengajukan top-up saldo.');
       setFormError(msg);
       toast.error(msg);
     },
@@ -289,11 +314,10 @@ export default function WalletPage() {
         <DynamicSeo title="Dompet & Mutasi Saldo — Barengan.id" noindex />
         <EmptyState
           title="Gagal memuat data dompet"
-          description={
-            error?.response?.data?.message ||
-            error?.message ||
+          description={resolveApiErrorMessage(
+            error,
             'Saldo dan riwayat mutasi dompet belum dapat dimuat.'
-          }
+          )}
           action={
             <Button type="button" onClick={() => refetch()}>
               Coba Muat Ulang
@@ -455,7 +479,10 @@ export default function WalletPage() {
                         : '-';
 
                       return (
-                        <tr key={entry?.id ?? idx} className="hover:bg-slate-50/60">
+                        <tr
+                          key={entry?.id ?? `${rawType}-${createdLabel}-${idx}`}
+                          className="hover:bg-slate-50/60"
+                        >
                           <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
                             {createdLabel}
                           </td>

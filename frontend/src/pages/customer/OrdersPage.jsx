@@ -37,6 +37,38 @@ function formatRupiah(amount) {
   return `Rp ${num.toLocaleString('id-ID')}`;
 }
 
+function resolveOrdersErrorMessage(err) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Terjadi konflik data pesanan. Muat ulang halaman lalu coba kembali.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Anda tidak memiliki izin untuk melihat daftar pesanan ini.'
+    );
+  }
+
+  return (
+    data?.message ||
+    err?.message ||
+    'Terjadi kendala saat mengambil data pesanan.'
+  );
+}
+
 function getSyncedNowMs(countdownCtx) {
   if (typeof countdownCtx?.getSyncedNow === 'function') {
     const synced = countdownCtx.getSyncedNow();
@@ -127,9 +159,8 @@ export default function OrdersPage() {
     total: orders.length,
   };
 
-  const nowMs = getSyncedNowMs(countdownCtx);
-
   const expiringActiveOrders = useMemo(() => {
+    const nowMs = getSyncedNowMs(countdownCtx);
     return activeOrders
       .map((order) => {
         const groupStatus = order?.group?.status || order?.group_status;
@@ -142,7 +173,7 @@ export default function OrdersPage() {
         };
       })
       .filter((item) => item.isExpiringSoon);
-  }, [activeOrders, nowMs]);
+  }, [activeOrders, countdownCtx]);
 
   const totalPages = Math.max(1, meta.lastPage);
   const safePage = Math.min(currentPage, totalPages);
@@ -169,11 +200,7 @@ export default function OrdersPage() {
         <DynamicSeo title="Pesanan & Grup Saya — Barengan.id" noindex />
         <EmptyState
           title="Gagal memuat daftar pesanan"
-          description={
-            error?.response?.data?.message ||
-            error?.message ||
-            'Terjadi kendala saat mengambil data pesanan.'
-          }
+          description={resolveOrdersErrorMessage(error)}
           action={
             <Button type="button" onClick={() => navigate('/catalog')}>
               Jelajahi Katalog
@@ -191,7 +218,7 @@ export default function OrdersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Heading as="h1" className="text-2xl font-bold text-slate-900">
-            Pesanan & Grup Saya
+            Pesanan &amp; Grup Saya
           </Heading>
           <Text className="text-sm text-slate-600">
             Pantau status pembayaran, revisi bukti transfer, dan masa aktif grup patunganmu.
@@ -203,9 +230,9 @@ export default function OrdersPage() {
       </div>
 
       {/* Banner Alert Dinamis H-3 */}
-      {expiringActiveOrders.map(({ order, daysLeft }) => (
+      {expiringActiveOrders.map(({ order, daysLeft }, idx) => (
         <Alert
-          key={`exp-${order.id}`}
+          key={`exp-${order?.id ?? idx}`}
           variant="warning"
           title={`Masa aktif akan berakhir dalam ${daysLeft} hari`}
         >
@@ -216,7 +243,7 @@ export default function OrdersPage() {
                 {order.group?.code ||
                   order.group?.plan?.product?.name ||
                   order.product?.name ||
-                  `#${order.id}`}
+                  `#${order?.id ?? idx + 1}`}
               </span>{' '}
               akan segera berakhir. Pastikan kamu sudah menyiapkan perpanjangan bila dibutuhkan.
             </Text>
@@ -248,7 +275,7 @@ export default function OrdersPage() {
         />
       ) : (
         <div className="space-y-4">
-          {orders.map((order) => {
+          {orders.map((order, idx) => {
             const totalPrice = Number(
               order.price_snapshot ??
                 order.group?.price_snapshot ??
@@ -258,7 +285,7 @@ export default function OrdersPage() {
                 0
             );
             const orderCode =
-              order.order_code || order.order_number || `Order #${order.id}`;
+              order.order_code || order.order_number || `Order #${order?.id ?? idx + 1}`;
             const productName =
               order.group?.plan?.product?.name ||
               order.plan?.product?.name ||
@@ -275,20 +302,20 @@ export default function OrdersPage() {
 
             return (
               <Card
-                key={order.id}
+                key={order?.id ?? `order-${idx}`}
                 className="border border-slate-200 shadow-none"
               >
-                <CardBody className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="space-y-1.5">
+                <CardBody className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                        <Receipt className="h-4 w-4 text-[#023E8A]" />
+                        <Receipt className="h-4 w-4 shrink-0 text-[#023E8A]" />
                         {orderCode}
                       </span>
                       <StatusBadge status={order.status} type="order" />
                     </div>
 
-                    <Text className="text-sm font-medium text-slate-800">
+                    <Text className="break-words text-sm font-medium text-slate-800">
                       {productName}{' '}
                       {planName ? (
                         <Text as="span" className="text-slate-500">
@@ -297,7 +324,7 @@ export default function OrdersPage() {
                       ) : null}
                     </Text>
 
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                       <Text as="span" className="text-xs text-slate-500">
                         Grup:{' '}
                         <strong className="font-semibold text-slate-700">

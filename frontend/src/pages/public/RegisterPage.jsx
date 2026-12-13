@@ -1,9 +1,42 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { Button, FormField, Input, PasswordInput } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
 import apiClient, { TOKEN_STORAGE_KEY } from '@/lib/apiClient';
+
+function resolveRegisterErrorMessage(err) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Akun atau data pendaftaran sudah terdaftar. Silakan gunakan email lain atau masuk ke akun Anda.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Pendaftaran saat ini dibatasi atau ditolak oleh server.'
+    );
+  }
+
+  return (
+    data?.message ||
+    err?.message ||
+    'Pendaftaran gagal. Silakan periksa kembali data kamu.'
+  );
+}
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -59,11 +92,9 @@ export default function RegisterPage() {
       const refreshedUser = await refreshMe();
       handleRedirectAfterAuth(refreshedUser ?? payload.user ?? null);
     } catch (err) {
-      setErrorMessage(
-        err?.response?.data?.message ||
-          err?.message ||
-          'Pendaftaran gagal. Silakan periksa kembali data kamu.'
-      );
+      const msg = resolveRegisterErrorMessage(err);
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }

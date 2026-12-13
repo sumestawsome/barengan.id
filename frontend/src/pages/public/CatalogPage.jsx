@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Button, Card, FormField, Input, Pagination, Select } from '@/components/ui';
+import toast from 'react-hot-toast';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  FormField,
+  Input,
+  Pagination,
+  Select,
+} from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
 import apiClient from '@/lib/apiClient';
@@ -64,6 +74,38 @@ const FALLBACK_PRODUCTS = [
   },
 ];
 
+function resolveCatalogErrorMessage(err) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Terjadi konflik data katalog. Silakan muat ulang halaman.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Anda tidak memiliki izin untuk mengakses katalog ini.'
+    );
+  }
+
+  return (
+    data?.message ||
+    err?.message ||
+    'Gagal memuat data katalog dari server.'
+  );
+}
+
 export default function CatalogPage() {
   const {
     search,
@@ -83,6 +125,7 @@ export default function CatalogPage() {
   const [products, setProducts] = useState(FALLBACK_PRODUCTS);
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
 
   if (prevSearch !== search) {
     setPrevSearch(search);
@@ -135,6 +178,7 @@ export default function CatalogPage() {
 
     async function fetchProducts() {
       setIsLoading(true);
+      setCatalogError('');
       try {
         const params = { page };
         if (search) params.search = search;
@@ -144,15 +188,23 @@ export default function CatalogPage() {
         const res = await apiClient.get('/public/products', { params });
         const json = res?.data;
 
-        const items = json?.data?.data || json?.data || json?.products || [];
+        const rawItems = json?.data?.data || json?.data || json?.products || [];
+        const items = Array.isArray(rawItems) ? rawItems : [];
         const lastPage = json?.data?.last_page || json?.meta?.last_page || 1;
 
         if (isMounted) {
           setProducts(items);
           setTotalPages(Math.max(1, Number(lastPage) || 1));
         }
-      } catch {
+      } catch (err) {
         if (isMounted) {
+          const msg = resolveCatalogErrorMessage(err);
+          const status = err?.response?.status;
+          if (status === 409 || status === 422 || status === 403) {
+            setCatalogError(msg);
+            toast.error(msg);
+          }
+
           const filtered = FALLBACK_PRODUCTS.filter((item) => {
             const matchSearch =
               !search || item.name.toLowerCase().includes(search.toLowerCase());
@@ -196,6 +248,12 @@ export default function CatalogPage() {
         </div>
         <Button onClick={handleReset}>Reset Filter</Button>
       </div>
+
+      {catalogError ? (
+        <Alert variant="danger" title="Kendala Memuat Katalog">
+          {catalogError}
+        </Alert>
+      ) : null}
 
       {/* Filter & Pencarian */}
       <Card className="border border-slate-200 p-4 shadow-none">
@@ -246,17 +304,19 @@ export default function CatalogPage() {
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {products.map((product) => (
+          {products.map((product, idx) => (
             <Card
-              key={product.id ?? product.slug}
-              className="flex flex-col justify-between border border-slate-200 p-5 shadow-none"
+              key={product?.id ?? product?.slug ?? `product-${idx}`}
+              className="flex flex-col justify-between border border-slate-200 p-4 shadow-none sm:p-5"
             >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge>{product.access_type}</Badge>
                   <span className="text-xs text-slate-500">{product.category_name}</span>
                 </div>
-                <h3 className="text-lg font-semibold text-slate-900">{product.name}</h3>
+                <h3 className="break-words text-lg font-semibold text-slate-900">
+                  {product.name}
+                </h3>
                 <p className="text-sm text-slate-600">
                   Mulai Rp {Number(product.starting_price || 0).toLocaleString('id-ID')} /{' '}
                   {product.duration_days || 30} hari
@@ -264,7 +324,7 @@ export default function CatalogPage() {
               </div>
               <div className="mt-4">
                 <Link to={`/products/${product.slug}`}>
-                  <Button className="w-full">Lihat Detail & Grup</Button>
+                  <Button className="w-full">Lihat Detail &amp; Grup</Button>
                 </Link>
               </div>
             </Card>

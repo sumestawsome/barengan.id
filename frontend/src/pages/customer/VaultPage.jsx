@@ -28,6 +28,38 @@ import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
 import apiClient from '@/lib/apiClient';
 
+function resolveVaultErrorMessage(err) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Terjadi konflik status pesanan atau kredensial. Muat ulang halaman lalu coba kembali.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Anda tidak memiliki izin untuk membuka kredensial pesanan ini.'
+    );
+  }
+
+  return (
+    data?.message ||
+    err?.message ||
+    'Data kredensial tidak dapat dimuat dari server.'
+  );
+}
+
 async function fetchVaultData(orderId) {
   const response = await apiClient.get(`/vault/orders/${orderId}`);
   return response?.data?.data ?? response?.data ?? null;
@@ -155,6 +187,8 @@ export default function VaultPage() {
   }, [vaultData, orderId]);
 
   const handleToggleReveal = async () => {
+    if (!orderId) return;
+
     if (!isRevealed) {
       setShowPassword(false);
       setIsRevealed(true);
@@ -185,8 +219,8 @@ export default function VaultPage() {
     <PageContainer className="space-y-6 py-6">
       <DynamicSeo title={`Credential Vault ${vaultView.orderCode} — Barengan.id`} noindex />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <Button
             type="button"
             variant="secondary"
@@ -198,18 +232,18 @@ export default function VaultPage() {
             <ArrowLeft className="mr-1.5 h-4 w-4" />
             Detail Pesanan
           </Button>
-          <div>
-            <Heading as="h1" className="text-2xl font-bold text-slate-900">
+          <div className="min-w-0 flex-1">
+            <Heading as="h1" className="break-words text-xl font-bold text-slate-900 sm:text-2xl">
               Credential Vault — {vaultView.orderCode}
             </Heading>
-            <Text className="text-sm text-slate-600">
+            <Text className="break-words text-sm text-slate-600">
               {vaultView.productName}
               {vaultView.planName ? ` • ${vaultView.planName}` : ''} • Grup {vaultView.groupCode}
             </Text>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge>{vaultView.accessType}</Badge>
           {isRevealed && vaultData ? <StatusBadge status={vaultView.groupStatus} /> : null}
         </div>
@@ -226,7 +260,7 @@ export default function VaultPage() {
       </Alert>
 
       <Card className="border border-slate-200 shadow-none">
-        <CardBody className="space-y-5 p-6">
+        <CardBody className="space-y-5 p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div className="flex items-center gap-2">
               <KeyRound className="h-5 w-5 text-[#023E8A]" />
@@ -268,9 +302,7 @@ export default function VaultPage() {
             </div>
           ) : isError ? (
             <Alert variant="danger" title="Gagal Membuka Vault">
-              {error?.response?.data?.message ||
-                error?.message ||
-                'Data kredensial tidak dapat dimuat dari server.'}
+              {resolveVaultErrorMessage(error)}
             </Alert>
           ) : vaultView.groupStatus === 'WAITING_CREDENTIALS' ? (
             <Alert
@@ -288,11 +320,11 @@ export default function VaultPage() {
           ) : vaultView.accessType === 'INVITE' ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                <div className="flex items-center gap-2">
-                  <MailCheck className="h-4 w-4 text-[#023E8A]" />
-                  <div>
+                <div className="flex min-w-0 items-center gap-2">
+                  <MailCheck className="h-4 w-4 shrink-0 text-[#023E8A]" />
+                  <div className="min-w-0">
                     <Text className="text-xs text-slate-500">Email Undangan Terdaftar</Text>
-                    <Text className="text-sm font-semibold text-slate-900">
+                    <Text className="break-all text-sm font-semibold text-slate-900">
                       {vaultView.inviteEmail}
                     </Text>
                   </div>
@@ -322,7 +354,7 @@ export default function VaultPage() {
                 <CopyField label="Email Akun Login" value={vaultView.loginEmail} />
 
                 <div className="space-y-2 rounded-xl border border-slate-200 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <Text className="text-xs font-medium text-slate-600">Password Akun</Text>
                     <Button
                       type="button"

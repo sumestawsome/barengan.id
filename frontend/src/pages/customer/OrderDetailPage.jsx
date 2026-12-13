@@ -30,6 +30,34 @@ function formatRupiah(amount) {
   return `Rp ${num.toLocaleString('id-ID')}`;
 }
 
+function resolveOrderErrorMessage(err) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Terjadi konflik data atau status pesanan. Muat ulang halaman lalu coba kembali.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Anda tidak memiliki izin untuk melihat detail pesanan ini.'
+    );
+  }
+
+  return data?.message || err?.message || 'Data pesanan tidak tersedia.';
+}
+
 function anonymizeMemberName(member, index) {
   const rawName =
     member?.masked_name ||
@@ -135,11 +163,7 @@ export default function OrderDetailPage() {
         <DynamicSeo title="Detail Pesanan Tidak Ditemukan — Barengan.id" noindex />
         <EmptyState
           title="Detail pesanan tidak ditemukan"
-          description={
-            error?.response?.data?.message ||
-            error?.message ||
-            'Data pesanan tidak tersedia.'
-          }
+          description={resolveOrderErrorMessage(error)}
           action={
             <Button type="button" onClick={() => navigate('/orders')}>
               Kembali ke Daftar Pesanan
@@ -170,8 +194,8 @@ export default function OrderDetailPage() {
     <PageContainer className="space-y-6 py-6">
       <DynamicSeo title={`Detail Pesanan ${orderCode} — Barengan.id`} noindex />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <Button
             type="button"
             variant="secondary"
@@ -180,11 +204,11 @@ export default function OrderDetailPage() {
             <ArrowLeft className="mr-1.5 h-4 w-4" />
             Daftar Pesanan
           </Button>
-          <div>
-            <Heading as="h1" className="text-2xl font-bold text-slate-900">
+          <div className="min-w-0 flex-1">
+            <Heading as="h1" className="break-words text-xl font-bold text-slate-900 sm:text-2xl">
               Detail Pesanan {orderCode}
             </Heading>
-            <Text className="text-sm text-slate-600">
+            <Text className="break-words text-sm text-slate-600">
               {groupInfo.productName}
               {groupInfo.planName ? ` • ${groupInfo.planName}` : ''}
             </Text>
@@ -197,7 +221,7 @@ export default function OrderDetailPage() {
         {/* Kolom Kiri: Timeline Progres Grup & Anggota Anonim */}
         <div className="space-y-6 lg:col-span-7">
           <Card className="border border-slate-200 shadow-none">
-            <CardBody className="space-y-4 p-5">
+            <CardBody className="space-y-4 p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4 text-[#023E8A]" />
@@ -223,9 +247,9 @@ export default function OrderDetailPage() {
                   </strong>
                 </Text>
                 {groupInfo.targetTime ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5 text-slate-500" />
-                    Batas waktu:
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                    <span>Batas waktu:</span>
                     <Countdown
                       targetTime={groupInfo.targetTime}
                       onExpire={() => refetch()}
@@ -247,13 +271,13 @@ export default function OrderDetailPage() {
                   <ul className="space-y-2">
                     {groupInfo.members.map((member, idx) => (
                       <li
-                        key={member.id ?? idx}
-                        className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-xs"
+                        key={member?.id ?? `member-${idx}`}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-xs"
                       >
-                        <span className="font-medium text-slate-800">
+                        <span className="min-w-0 truncate font-medium text-slate-800">
                           {anonymizeMemberName(member, idx)}
                         </span>
-                        <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                        <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-700">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           Terkonfirmasi
                         </span>
@@ -269,7 +293,7 @@ export default function OrderDetailPage() {
         {/* Kolom Kanan: Informasi Pesanan & Akses Cepat */}
         <div className="lg:col-span-5">
           <Card className="border border-slate-200 shadow-none">
-            <CardBody className="space-y-4 p-5">
+            <CardBody className="space-y-4 p-4 sm:p-5">
               <Heading as="h2" className="text-base font-semibold text-slate-900">
                 Informasi Pesanan
               </Heading>

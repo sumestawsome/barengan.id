@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Button, Card } from '@/components/ui';
+import toast from 'react-hot-toast';
+import { Alert, Badge, Button, Card } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
 import apiClient from '@/lib/apiClient';
@@ -56,13 +57,47 @@ const FALLBACK_FEATURED_PRODUCTS = [
   },
 ];
 
+function resolveHomeErrorMessage(err) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Terjadi konflik data katalog unggulan. Silakan muat ulang halaman.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Anda tidak memiliki izin untuk melihat data katalog unggulan ini.'
+    );
+  }
+
+  return (
+    data?.message ||
+    err?.message ||
+    'Gagal memuat data produk unggulan dari server.'
+  );
+}
+
 export default function HomePage() {
   const [featuredProducts, setFeaturedProducts] = useState(FALLBACK_FEATURED_PRODUCTS);
+  const [featuredError, setFeaturedError] = useState('');
 
   useEffect(() => {
     let isMounted = true;
 
     async function fetchFeatured() {
+      setFeaturedError('');
       try {
         const res = await apiClient.get('/public/products', {
           params: { limit: 6 },
@@ -72,8 +107,15 @@ export default function HomePage() {
         if (isMounted && Array.isArray(items) && items.length > 0) {
           setFeaturedProducts(items.slice(0, 6));
         }
-      } catch {
-        // Gunakan data awal jika endpoint belum aktif
+      } catch (err) {
+        if (isMounted) {
+          const status = err?.response?.status;
+          if (status === 409 || status === 422 || status === 403) {
+            const msg = resolveHomeErrorMessage(err);
+            setFeaturedError(msg);
+            toast.error(msg);
+          }
+        }
       }
     }
 
@@ -91,15 +133,15 @@ export default function HomePage() {
       />
 
       {/* Hero Section */}
-      <section className="rounded-2xl border border-slate-200 bg-[#023E8A] p-8 text-white shadow-none md:p-12">
+      <section className="rounded-2xl border border-slate-200 bg-[#023E8A] p-6 text-white shadow-none sm:p-8 md:p-12">
         <div className="max-w-2xl space-y-4">
           <p className="text-sm font-medium tracking-wide text-blue-100">
             Sumestawsome • Reservation-Based Group Buying
           </p>
-          <h1 className="text-3xl font-bold leading-tight md:text-4xl">
+          <h1 className="text-2xl font-bold leading-tight sm:text-3xl md:text-4xl">
             Patungan Akun Langganan Digital Lebih Aman, Jelas, dan Terjadwal
           </h1>
-          <p className="text-base text-blue-50">
+          <p className="text-sm text-blue-50 sm:text-base">
             Slot dikunci saat checkout, progres grup terpantau jelas, dan akses kredensial baru dibuka saat langganan aktif.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
@@ -117,6 +159,12 @@ export default function HomePage() {
         </div>
       </section>
 
+      {featuredError ? (
+        <Alert variant="danger" title="Kendala Memuat Paket Populer">
+          {featuredError}
+        </Alert>
+      ) : null}
+
       {/* Alur 3 Langkah Patungan Aman */}
       <section className="space-y-4">
         <div>
@@ -130,7 +178,7 @@ export default function HomePage() {
 
         <div className="grid gap-4 md:grid-cols-3">
           {THREE_STEPS.map((item) => (
-            <Card key={item.step} className="border border-slate-200 p-6 shadow-none">
+            <Card key={item.step} className="border border-slate-200 p-5 shadow-none sm:p-6">
               <span className="text-sm font-bold text-[#023E8A]">LANGKAH {item.step}</span>
               <h3 className="mt-2 text-lg font-semibold text-slate-900">{item.title}</h3>
               <p className="mt-2 text-sm text-slate-600">{item.description}</p>
@@ -141,7 +189,7 @@ export default function HomePage() {
 
       {/* Pratinjau Katalog Unggulan */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-xl font-semibold text-slate-900">Paket Populer</h2>
             <p className="text-sm text-slate-600">
@@ -154,17 +202,19 @@ export default function HomePage() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {featuredProducts.map((product) => (
+          {featuredProducts.map((product, idx) => (
             <Card
-              key={product.id ?? product.slug}
-              className="flex flex-col justify-between border border-slate-200 p-5 shadow-none"
+              key={product?.id ?? product?.slug ?? `featured-${idx}`}
+              className="flex flex-col justify-between border border-slate-200 p-4 shadow-none sm:p-5"
             >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge>{product.access_type}</Badge>
                   <span className="text-xs text-slate-500">{product.category_name}</span>
                 </div>
-                <h3 className="text-lg font-semibold text-slate-900">{product.name}</h3>
+                <h3 className="break-words text-lg font-semibold text-slate-900">
+                  {product.name}
+                </h3>
                 <p className="text-sm text-slate-600">
                   Mulai Rp {Number(product.starting_price || 0).toLocaleString('id-ID')} /{' '}
                   {product.duration_days || 30} hari

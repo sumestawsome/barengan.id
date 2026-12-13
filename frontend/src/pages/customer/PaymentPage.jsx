@@ -37,6 +37,34 @@ function formatRupiah(amount) {
   return `Rp ${num.toLocaleString('id-ID')}`;
 }
 
+function resolvePaymentErrorMessage(err, fallbackMessage) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Terjadi konflik status pembayaran atau batas waktu pesanan. Muat ulang halaman lalu coba kembali.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Anda tidak memiliki izin untuk mengakses atau memproses pembayaran pesanan ini.'
+    );
+  }
+
+  return data?.message || err?.message || fallbackMessage;
+}
+
 function getLatestRejectedReason(order) {
   const proofs = Array.isArray(order?.payment_proofs) ? order.payment_proofs : [];
   const rejectedProof = [...proofs]
@@ -222,10 +250,10 @@ export default function PaymentPage() {
       await refetchOrder();
     },
     onError: (err) => {
-      const msg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Gagal mengunggah bukti pembayaran.';
+      const msg = resolvePaymentErrorMessage(
+        err,
+        'Gagal mengunggah bukti pembayaran.'
+      );
       setFormError(msg);
       toast.error(msg);
     },
@@ -248,10 +276,10 @@ export default function PaymentPage() {
       navigate(`/dashboard/orders/${orderId}`);
     },
     onError: (err) => {
-      const msg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Gagal mengganti metode pembayaran ke saldo dompet.';
+      const msg = resolvePaymentErrorMessage(
+        err,
+        'Gagal mengganti metode pembayaran ke saldo dompet.'
+      );
       setFormError(msg);
       toast.error(msg);
     },
@@ -274,10 +302,10 @@ export default function PaymentPage() {
       navigate('/orders');
     },
     onError: (err) => {
-      const msg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Gagal membatalkan pesanan.';
+      const msg = resolvePaymentErrorMessage(
+        err,
+        'Gagal membatalkan pesanan.'
+      );
       setFormError(msg);
       toast.error(msg);
     },
@@ -322,11 +350,10 @@ export default function PaymentPage() {
         <DynamicSeo title="Pesanan Tidak Ditemukan — Barengan.id" noindex />
         <EmptyState
           title="Pesanan tidak ditemukan"
-          description={
-            orderError?.response?.data?.message ||
-            orderError?.message ||
+          description={resolvePaymentErrorMessage(
+            orderError,
             'Data pembayaran pesanan tidak dapat dimuat.'
-          }
+          )}
           action={
             <Button type="button" onClick={() => navigate('/orders')}>
               Kembali ke Daftar Pesanan
@@ -349,18 +376,18 @@ export default function PaymentPage() {
         noindex
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Heading as="h1" className="text-2xl font-bold text-slate-900">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
+        <div className="min-w-0 flex-1">
+          <Heading as="h1" className="break-words text-xl font-bold text-slate-900 sm:text-2xl">
             Pembayaran Pesanan {orderCode}
           </Heading>
           <Text className="text-sm text-slate-600">
             Selesaikan pembayaran transfer bank manual sebelum batas waktu berakhir.
           </Text>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {countdownTarget ? (
-            <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1">
               <Text as="span" className="text-xs text-slate-500">
                 Sisa waktu:
               </Text>
@@ -401,7 +428,7 @@ export default function PaymentPage() {
         {/* Kolom Kiri: Instruksi Rekening & Form Unggah/Revisi Bukti */}
         <div className="space-y-6 lg:col-span-7">
           <Card className="border border-slate-200 shadow-none">
-            <CardBody className="space-y-4 p-5">
+            <CardBody className="space-y-4 p-4 sm:p-5">
               <div className="flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-[#023E8A]" />
                 <Heading as="h2" className="text-base font-semibold text-slate-900">
@@ -411,11 +438,11 @@ export default function PaymentPage() {
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                  <Text className="text-xs text-slate-500">Bank & Atas Nama</Text>
+                  <Text className="text-xs text-slate-500">Bank &amp; Atas Nama</Text>
                   <Text className="mt-1 text-sm font-semibold text-slate-900">
                     {bankAccount.bankName}
                   </Text>
-                  <Text className="text-xs text-slate-600">
+                  <Text className="break-words text-xs text-slate-600">
                     {bankAccount.accountHolder}
                   </Text>
                 </div>
@@ -435,7 +462,7 @@ export default function PaymentPage() {
 
           {['AWAITING_PAYMENT', 'REVISION_REQUIRED'].includes(order.status) ? (
             <Card className="border border-slate-200 shadow-none">
-              <CardBody className="space-y-4 p-5">
+              <CardBody className="space-y-4 p-4 sm:p-5">
                 <div>
                   <Heading as="h2" className="text-base font-semibold text-slate-900">
                     {order.status === 'REVISION_REQUIRED'
@@ -495,7 +522,7 @@ export default function PaymentPage() {
         {/* Kolom Kanan: Ringkasan & Aksi Pembayaran */}
         <div className="space-y-4 lg:col-span-5">
           <Card className="border border-slate-200 shadow-none">
-            <CardBody className="space-y-4 p-5">
+            <CardBody className="space-y-4 p-4 sm:p-5">
               <Heading as="h2" className="text-base font-semibold text-slate-900">
                 Ringkasan Tagihan
               </Heading>
@@ -505,7 +532,7 @@ export default function PaymentPage() {
                   <Text as="span" className="text-slate-500">
                     Produk
                   </Text>
-                  <Text as="span" className="font-semibold text-slate-900">
+                  <Text as="span" className="text-right font-semibold text-slate-900">
                     {productInfo.productName}
                   </Text>
                 </div>
@@ -513,7 +540,7 @@ export default function PaymentPage() {
                   <Text as="span" className="text-slate-500">
                     Paket
                   </Text>
-                  <Text as="span" className="font-medium text-slate-800">
+                  <Text as="span" className="text-right font-medium text-slate-800">
                     {productInfo.planName}
                   </Text>
                 </div>
@@ -545,7 +572,7 @@ export default function PaymentPage() {
                 </div>
               </div>
 
-              <div className="flex items-baseline justify-between">
+              <div className="flex items-baseline justify-between gap-2">
                 <Text as="span" className="text-sm font-semibold text-slate-700">
                   Total Tagihan
                 </Text>
