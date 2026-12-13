@@ -13,7 +13,13 @@ import Modal from '@/components/ui/Modal';
 import Pagination from '@/components/ui/Pagination';
 import Select from '@/components/ui/Select';
 import Skeleton from '@/components/ui/Skeleton';
-import Table from '@/components/ui/Table';
+import Table, {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table';
 import Tabs from '@/components/ui/Tabs';
 import {
   useAdminGroups,
@@ -40,8 +46,31 @@ function normalizeGroupStatus(group) {
   return String(raw).trim().toUpperCase();
 }
 
+function getGroupAccessType(group) {
+  const raw =
+    group?.access_type_snapshot ||
+    group?.access_type ||
+    group?.plan?.access_type ||
+    '';
+  return String(raw).trim().toUpperCase();
+}
+
 function getGroupSlaDeadline(group) {
-  return group?.credential_due_at || group?.sla_deadline || group?.due_at || null;
+  const candidate =
+    group?.credential_due_at || group?.sla_deadline || group?.due_at || null;
+  if (!candidate) return null;
+  const parsed = Date.parse(candidate);
+  return Number.isNaN(parsed) ? null : candidate;
+}
+
+function getGroupFilledSlots(group) {
+  if (typeof group?.filled_slots === 'number') return group.filled_slots;
+  const paid = Number(group?.paid_count ?? 0);
+  const active = Number(group?.active_count ?? 0);
+  if (paid > 0 || active > 0 || group?.paid_count !== undefined || group?.active_count !== undefined) {
+    return paid + active;
+  }
+  return Number(group?.orders_count ?? 0);
 }
 
 function getGroupCapacity(group) {
@@ -95,8 +124,9 @@ export default function AdminGroupsPage() {
 
   const tabItems = useMemo(() => {
     return GROUP_STATUS_TABS.map((tab) => ({
-      value: tab.key,
-      label: `${tab.label} (${statusCounts[tab.key] ?? 0})`,
+      key: tab.key,
+      label: tab.label,
+      badge: statusCounts[tab.key] ?? 0,
     }));
   }, [statusCounts]);
 
@@ -108,13 +138,15 @@ export default function AdminGroupsPage() {
       if (!query) return true;
 
       const code = String(grp?.code || grp?.id || '').toLowerCase();
-      const name = String(grp?.name || '').toLowerCase();
+      const productName = String(grp?.plan?.product?.name || '').toLowerCase();
       const planName = String(grp?.plan?.name || grp?.plan_name || '').toLowerCase();
+      const access = getGroupAccessType(grp).toLowerCase();
 
       return (
         code.includes(query) ||
-        name.includes(query) ||
+        productName.includes(query) ||
         planName.includes(query) ||
+        access.includes(query) ||
         st.toLowerCase().includes(query)
       );
     });
@@ -161,7 +193,6 @@ export default function AdminGroupsPage() {
     try {
       await createGroupMutation.mutateAsync({
         plan_id: Number(effectivePlanId),
-        status: 'OPEN',
       });
       handleCloseCreateModal();
     } catch (err) {
@@ -173,90 +204,11 @@ export default function AdminGroupsPage() {
     }
   }
 
-  const columns = [
-    {
-      key: 'code',
-      label: 'Kode Grup',
-      render: (grp) => (
-        <div>
-          <p className="font-semibold text-slate-900">
-            {grp?.code || `GRP-${grp?.id}`}
-          </p>
-          {grp?.name && <p className="text-xs text-slate-500">{grp.name}</p>}
-        </div>
-      ),
-    },
-    {
-      key: 'plan',
-      label: 'Plan & Akses',
-      render: (grp) => (
-        <div>
-          <p className="font-medium text-slate-800">
-            {grp?.plan?.name || grp?.plan_name || '-'}
-          </p>
-          <p className="text-xs text-slate-500">
-            {grp?.access_type || grp?.plan?.access_type || '-'}
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'status',
-      label: 'Status',
-      render: (grp) => <Badge>{normalizeGroupStatus(grp)}</Badge>,
-    },
-    {
-      key: 'credential_due_at',
-      label: 'SLA Kredensial',
-      render: (grp) => {
-        const st = normalizeGroupStatus(grp);
-        if (st !== 'WAITING_CREDENTIALS') {
-          return <span className="text-xs text-slate-400">-</span>;
-        }
-        return (
-          <span className="tabular-nums text-xs">
-            <Countdown
-              targetDate={getGroupSlaDeadline(grp)}
-              fallback="Belum diatur"
-            />
-          </span>
-        );
-      },
-    },
-    {
-      key: 'capacity_snapshot',
-      label: 'Kapasitas',
-      render: (grp) => {
-        const filled = grp?.filled_slots ?? grp?.orders_count ?? 0;
-        const capacity = getGroupCapacity(grp);
-        return (
-          <span className="tabular-nums text-xs font-medium text-slate-700">
-            {filled} / {capacity}
-          </span>
-        );
-      },
-    },
-    {
-      key: 'actions',
-      label: 'Aksi',
-      render: (grp) => (
-        <div className="text-right">
-          <Link
-            to={`/admin/groups/${grp.id}`}
-            className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Kelola Grup
-          </Link>
-        </div>
-      ),
-    },
-  ];
-
   return (
     <div className="space-y-6">
       <DynamicSeo title="Manajemen Grup Patungan — Admin" noindex />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Manajemen Grup Patungan
@@ -266,17 +218,17 @@ export default function AdminGroupsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="w-full sm:w-64">
             <Input
               value={searchQuery}
               onChange={handleSearchChange}
-              placeholder="Cari kode grup atau plan..."
+              placeholder="Cari kode grup, plan, atau akses..."
             />
           </div>
           <Button
             type="button"
-            className="shadow-none"
+            className="w-full justify-center shadow-none sm:w-auto"
             onClick={handleOpenCreateModal}
           >
             Buat Grup Baru
@@ -293,8 +245,8 @@ export default function AdminGroupsPage() {
       )}
 
       <Tabs
-        items={tabItems}
-        value={activeTab}
+        tabs={tabItems}
+        activeTab={activeTab}
         onChange={handleTabChange}
       />
 
@@ -313,11 +265,80 @@ export default function AdminGroupsPage() {
             />
           ) : (
             <div className="space-y-4">
-              <Table
-                columns={columns}
-                data={paginatedGroups}
-                rowKey={(grp) => grp.id}
-              />
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeader>Kode Grup</TableHeader>
+                    <TableHeader>Plan &amp; Akses</TableHeader>
+                    <TableHeader>Status</TableHeader>
+                    <TableHeader>SLA Kredensial</TableHeader>
+                    <TableHeader>Kapasitas</TableHeader>
+                    <TableHeader className="text-right">Aksi</TableHeader>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {paginatedGroups.map((grp) => {
+                    const st = normalizeGroupStatus(grp);
+                    const access = getGroupAccessType(grp);
+                    const slaDeadline = getGroupSlaDeadline(grp);
+                    const filled = getGroupFilledSlots(grp);
+                    const capacity = getGroupCapacity(grp);
+                    const planTitle = grp?.plan?.product?.name
+                      ? `${grp.plan.product.name} — ${grp?.plan?.name || ''}`
+                      : grp?.plan?.name || grp?.plan_name || '-';
+
+                    return (
+                      <TableRow key={grp.id}>
+                        <TableCell>
+                          <div>
+                            <p className="font-semibold text-slate-900">
+                              {grp?.code || `GRP-${grp?.id}`}
+                            </p>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <p className="font-medium text-slate-800">
+                              {planTitle}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {access || '-'}
+                            </p>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge>{st}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          {st !== 'WAITING_CREDENTIALS' ? (
+                            <span className="text-xs text-slate-400">-</span>
+                          ) : slaDeadline ? (
+                            <Countdown targetTime={slaDeadline} />
+                          ) : (
+                            <span className="text-xs text-slate-400">
+                              Belum diatur
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <span className="tabular-nums text-xs font-medium text-slate-700">
+                            {filled} / {capacity}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Link
+                            to={`/admin/groups/${grp.id}`}
+                            className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Kelola Grup
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+
               {totalPages > 1 && (
                 <Pagination
                   currentPage={safePage}
@@ -333,11 +354,11 @@ export default function AdminGroupsPage() {
       <Modal
         isOpen={isCreateModalOpen}
         onClose={handleCloseCreateModal}
-        title="Buat Grup Baru (Status OPEN)"
+        title="Buat Grup Baru"
       >
         <form onSubmit={handleSubmitCreateGroup} className="space-y-4">
           <p className="text-xs text-slate-600">
-            Pilih Plan. Grup baru akan langsung dibuat dengan status{' '}
+            Pilih Plan untuk membuat grup patungan baru berstatus{' '}
             <span className="font-semibold text-slate-900">OPEN</span>.
           </p>
 
@@ -366,7 +387,7 @@ export default function AdminGroupsPage() {
             )}
           </FormField>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="secondary"
@@ -380,7 +401,7 @@ export default function AdminGroupsPage() {
               className="shadow-none"
               disabled={!effectivePlanId || createGroupMutation.isPending}
             >
-              {createGroupMutation.isPending ? 'Membuat...' : 'Buat Grup OPEN'}
+              {createGroupMutation.isPending ? 'Membuat...' : 'Buat Grup'}
             </Button>
           </div>
         </form>

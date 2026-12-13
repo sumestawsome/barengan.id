@@ -13,7 +13,13 @@ import Input from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
 import PasswordInput from '@/components/ui/PasswordInput';
 import Skeleton from '@/components/ui/Skeleton';
-import Table from '@/components/ui/Table';
+import Table, {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table';
 import {
   useAdminGroupDetail,
   useSaveGroupSharedCredentials,
@@ -40,15 +46,16 @@ function isOrderPaidOrActive(order) {
 }
 
 function hasSavedSharedCredentials(group) {
-  const creds = group?.credentials || group?.shared_credentials || null;
+  const cred = group?.credential || group?.credentials || group?.shared_credentials || null;
   if (group?.has_credentials === true || group?.credentials_saved === true) {
     return true;
   }
-  if (creds && typeof creds === 'object') {
-    const emailVal = creds.email || creds.account_email || creds.username || '';
+  if (cred && typeof cred === 'object') {
+    const emailVal = cred.account_email || cred.email || cred.username || '';
+    const hasVersion = Number(cred.version ?? 0) > 0;
     const passVal =
-      creds.password || creds.account_password || creds.has_password || '';
-    return Boolean(emailVal) && Boolean(passVal);
+      cred.password || cred.account_password || cred.has_password || '';
+    return Boolean(emailVal) && (Boolean(passVal) || hasVersion);
   }
   return Boolean(group?.credential_email || group?.account_email);
 }
@@ -84,8 +91,8 @@ export default function AdminGroupDetailPage() {
 
   const groupStatus = normalizeStatus(group?.status || group?.group_status, 'DRAFT');
   const accessType = normalizeStatus(
-    group?.access_type || group?.plan?.access_type,
-    'SHARED_LOGIN'
+    group?.access_type_snapshot || group?.access_type || group?.plan?.access_type,
+    ''
   );
 
   const orders = useMemo(() => extractOrders(group), [group]);
@@ -94,10 +101,10 @@ export default function AdminGroupDetailPage() {
     return orders.filter((ord) => isOrderPaidOrActive(ord));
   }, [orders]);
 
-  const creds = group?.credentials || group?.shared_credentials || {};
+  const cred = group?.credential || group?.credentials || group?.shared_credentials || {};
   const defaultEmail =
-    creds?.email || creds?.account_email || group?.credential_email || '';
-  const defaultNotes = creds?.notes || group?.credential_notes || '';
+    cred?.account_email || cred?.email || group?.credential_email || '';
+  const defaultNotes = cred?.notes ?? group?.credential_notes ?? '';
 
   const accountEmail = emailOverride !== null ? emailOverride : defaultEmail;
   const notes = notesOverride !== null ? notesOverride : defaultNotes;
@@ -115,11 +122,26 @@ export default function AdminGroupDetailPage() {
 
   const canActivate =
     groupStatus === 'WAITING_CREDENTIALS' &&
-    (accessType === 'SHARED_LOGIN' ? credentialsReady : allInvitesSent);
+    (accessType === 'SHARED_LOGIN'
+      ? credentialsReady
+      : accessType === 'INVITE'
+        ? allInvitesSent
+        : credentialsReady || allInvitesSent);
 
   const canEmergencyCancel = !['COMPLETED', 'CANCELLED', 'EXPIRED'].includes(
     groupStatus
   );
+
+  const slaDeadline = useMemo(() => {
+    const candidate =
+      group?.credential_due_at || group?.sla_deadline || group?.due_at || null;
+    if (!candidate) return null;
+    return Number.isNaN(Date.parse(candidate)) ? null : candidate;
+  }, [group]);
+
+  const planLabel = group?.plan?.product?.name
+    ? `${group.plan.product.name} — ${group?.plan?.name || ''}`
+    : group?.plan?.name || group?.plan_name || '-';
 
   function getOrderProfileLabel(order) {
     if (Object.prototype.hasOwnProperty.call(profileLabelEdits, order.id)) {
@@ -140,19 +162,28 @@ export default function AdminGroupDetailPage() {
     if (accessType !== 'SHARED_LOGIN') return;
     setActionError('');
 
-    const profilesPayload = paidOrders.map((ord) => ({
-      order_id: ord.id,
-      profile_label: String(getOrderProfileLabel(ord)).trim(),
-    }));
+    const profileLabelsMap = {};
+    paidOrders.forEach((ord) => {
+      const label = String(getOrderProfileLabel(ord)).trim();
+      if (label) {
+        profileLabelsMap[String(ord.id)] = label;
+      }
+    });
+
+    const payload = {
+      account_email: accountEmail.trim(),
+      password: accountPassword,
+      notes: notes.trim() || null,
+    };
+    if (Object.keys(profileLabelsMap).length > 0) {
+      payload.order_profile_labels = profileLabelsMap;
+    }
 
     try {
-      await saveCredentialsMutation.mutateAsync({
-        email: accountEmail.trim(),
-        password: accountPassword,
-        notes: notes.trim(),
-        profiles: profilesPayload,
-      });
+      await saveCredentialsMutation.mutateAsync(payload);
       setAccountPassword('');
+      setEmailOverride(null);
+      setNotesOverride(null);
     } catch (err) {
       setActionError(
         err?.response?.data?.message ||
@@ -170,7 +201,7 @@ export default function AdminGroupDetailPage() {
       await markInviteSentMutation.mutateAsync({
         orderId: order.id,
         payload: {
-          invite_email: order.invite_email || order.user?.email || '',
+          invite_status: 'SENT',
         },
       });
     } catch (err) {
@@ -214,8 +245,8 @@ export default function AdminGroupDetailPage() {
   async function handleSubmitEmergencyCancel(event) {
     event.preventDefault();
     const trimmedReason = cancelReason.trim();
-    if (!trimmedReason) {
-      setCancelError('Alasan pembatalan darurat wajib diisi.');
+    if (trimmedReason.length < 5) {
+      setCancelError('Alasan pembatalan darurat wajib diisi minimal 5 karakter.');
       return;
     }
     setCancelError('');
@@ -235,116 +266,6 @@ export default function AdminGroupDetailPage() {
     }
   }
 
-  const inviteColumns = [
-    {
-      key: 'participant',
-      label: 'Order & Peserta',
-      render: (ord) => (
-        <div>
-          <p className="font-medium text-slate-900">
-            {ord?.user?.name || ord?.customer_name || `Order #${ord?.id}`}
-          </p>
-          <p className="text-xs text-slate-500">
-            {ord?.code || `Order #${ord?.id}`}
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'invite_email',
-      label: 'Email Undangan',
-      render: (ord) => (
-        <span className="text-xs text-slate-800">
-          {ord?.invite_email || ord?.user?.email || '-'}
-        </span>
-      ),
-    },
-    {
-      key: 'invite_status',
-      label: 'Status Invite',
-      render: (ord) => {
-        const sent = isOrderInviteSent(ord);
-        return <Badge>{sent ? 'SENT' : 'PENDING'}</Badge>;
-      },
-    },
-    {
-      key: 'action',
-      label: 'Aksi',
-      render: (ord) => {
-        const sent = isOrderInviteSent(ord);
-        const eligible = isOrderPaidOrActive(ord);
-
-        if (!eligible) {
-          return (
-            <div className="text-right">
-              <span className="text-xs text-slate-400">
-                Order belum PAID/ACTIVE
-              </span>
-            </div>
-          );
-        }
-
-        return (
-          <div className="text-right">
-            <Button
-              type="button"
-              variant={sent ? 'secondary' : 'primary'}
-              className="shadow-none"
-              disabled={sent || markInviteSentMutation.isPending}
-              onClick={() => handleMarkInviteSent(ord)}
-            >
-              {sent ? 'Sudah SENT' : 'Tandai Undangan Terkirim (SENT)'}
-            </Button>
-          </div>
-        );
-      },
-    },
-  ];
-
-  const orderColumns = [
-    {
-      key: 'order',
-      label: 'Order',
-      render: (ord) => (
-        <span className="font-medium text-slate-900">
-          {ord?.code || `Order #${ord?.id}`}
-        </span>
-      ),
-    },
-    {
-      key: 'participant',
-      label: 'Peserta',
-      render: (ord) => (
-        <div>
-          <p className="text-slate-900">
-            {ord?.user?.name || ord?.customer_name || '-'}
-          </p>
-          {ord?.user?.email && (
-            <p className="text-xs text-slate-500">{ord.user.email}</p>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'status',
-      label: 'Status Order',
-      render: (ord) => (
-        <Badge>{normalizeStatus(ord?.status || ord?.order_status, 'PENDING')}</Badge>
-      ),
-    },
-    {
-      key: 'access_info',
-      label: accessType === 'SHARED_LOGIN' ? 'Profile Label' : 'Invite Email',
-      render: (ord) => (
-        <span className="text-xs text-slate-700">
-          {accessType === 'SHARED_LOGIN'
-            ? ord?.profile_label || '-'
-            : ord?.invite_email || ord?.user?.email || '-'}
-        </span>
-      ),
-    },
-  ];
-
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -362,7 +283,7 @@ export default function AdminGroupDetailPage() {
         noindex
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <div className="mb-1">
             <Link
@@ -372,31 +293,31 @@ export default function AdminGroupDetailPage() {
               ← Kembali ke Daftar Grup
             </Link>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold text-slate-900">
               {group?.code || `Grup #${id}`}
             </h1>
             <Badge>{groupStatus}</Badge>
-            <Badge>{accessType}</Badge>
+            {accessType && <Badge>{accessType}</Badge>}
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            Plan: {group?.plan?.name || group?.plan_name || '-'} • Kapasitas:{' '}
+            Plan: {planLabel} • Kapasitas:{' '}
             <span className="tabular-nums">
               {orders.length} / {group?.capacity_snapshot ?? group?.plan?.capacity ?? '-'}
             </span>
           </p>
-          {groupStatus === 'WAITING_CREDENTIALS' && group?.credential_due_at && (
-            <div className="mt-1 text-xs text-amber-700 tabular-nums">
-              SLA Kredensial:{' '}
-              <Countdown targetDate={group.credential_due_at} />
+          {groupStatus === 'WAITING_CREDENTIALS' && slaDeadline && (
+            <div className="mt-1.5 flex items-center gap-2 text-xs text-amber-700">
+              <span>SLA Kredensial:</span>
+              <Countdown targetTime={slaDeadline} />
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Button
             type="button"
-            className="shadow-none"
+            className="w-full justify-center shadow-none sm:w-auto"
             disabled={!canActivate || activateGroupMutation.isPending}
             onClick={() => setIsActivateDialogOpen(true)}
           >
@@ -409,7 +330,7 @@ export default function AdminGroupDetailPage() {
             <Button
               type="button"
               variant="danger"
-              className="shadow-none"
+              className="w-full justify-center shadow-none sm:w-auto"
               disabled={cancelEmergencyMutation.isPending}
               onClick={handleOpenCancelModal}
             >
@@ -439,8 +360,10 @@ export default function AdminGroupDetailPage() {
           title="Tombol Aktivasi Grup Masih Terkunci"
         >
           {accessType === 'SHARED_LOGIN'
-            ? 'Simpan kredensial akun bersama (email & password) terlebih dahulu sebelum mengaktifkan grup.'
-            : 'Pastikan seluruh undangan peserta (INVITE) telah ditandai SENT sebelum mengaktifkan grup.'}
+            ? 'Simpan kredensial akun bersama (account_email & password) terlebih dahulu sebelum mengaktifkan grup.'
+            : accessType === 'INVITE'
+              ? 'Pastikan seluruh undangan peserta (INVITE) telah ditandai SENT sebelum mengaktifkan grup.'
+              : 'Lengkapi data provisioning terlebih dahulu sebelum mengaktifkan grup.'}
         </Alert>
       )}
 
@@ -452,15 +375,15 @@ export default function AdminGroupDetailPage() {
                 Provisioning Kredensial Akun Bersama (SHARED_LOGIN)
               </h2>
               <p className="text-xs text-slate-500">
-                Isi email akun, password baru, catatan, dan label profil untuk peserta berstatus PAID.
+                Isi email akun bersama, password (minimal 4 karakter), catatan, dan label profil peserta PAID/ACTIVE.
               </p>
             </div>
 
             <form onSubmit={handleSubmitSharedCredentials} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <FormField label="Email Akun Bersama">
+                <FormField label="Email Akun Bersama (account_email)">
                   <Input
-                    type="email"
+                    type="text"
                     value={accountEmail}
                     onChange={(event) => setEmailOverride(event.target.value)}
                     placeholder="akun.bersama@domain.com"
@@ -468,16 +391,17 @@ export default function AdminGroupDetailPage() {
                   />
                 </FormField>
 
-                <FormField label="Password Baru">
+                <FormField label="Password Akun">
                   <PasswordInput
                     value={accountPassword}
                     onChange={(event) => setAccountPassword(event.target.value)}
                     placeholder={
                       credentialsReady
-                        ? 'Isi untuk memperbarui password...'
-                        : 'Masukkan password akun...'
+                        ? 'Isi untuk menyimpan/memperbarui password (min. 4 karakter)...'
+                        : 'Masukkan password akun (min. 4 karakter)...'
                     }
-                    required={!credentialsReady}
+                    minLength={4}
+                    required
                   />
                 </FormField>
               </div>
@@ -493,7 +417,7 @@ export default function AdminGroupDetailPage() {
               {paidOrders.length > 0 && (
                 <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <p className="text-xs font-semibold text-slate-700">
-                    Label Profil Peserta PAID (profile_label)
+                    Label Profil Peserta PAID/ACTIVE (order_profile_labels)
                   </p>
                   <div className="space-y-2">
                     {paidOrders.map((ord) => (
@@ -515,6 +439,7 @@ export default function AdminGroupDetailPage() {
                             onChange={(event) =>
                               handleProfileLabelChange(ord.id, event.target.value)
                             }
+                            maxLength={80}
                             placeholder="Contoh: Profil 1 — Budi"
                           />
                         </div>
@@ -524,7 +449,7 @@ export default function AdminGroupDetailPage() {
                 </div>
               )}
 
-              <div className="flex items-center justify-between pt-1">
+              <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between">
                 <span className="text-xs text-slate-500">
                   Status kredensial:{' '}
                   <strong
@@ -532,13 +457,15 @@ export default function AdminGroupDetailPage() {
                       credentialsReady ? 'text-emerald-700' : 'text-amber-700'
                     }
                   >
-                    {credentialsReady ? 'Sudah Tersimpan' : 'Belum Tersimpan'}
+                    {credentialsReady
+                      ? `Sudah Tersimpan${cred?.version ? ` (v${cred.version})` : ''}`
+                      : 'Belum Tersimpan'}
                   </strong>
                 </span>
 
                 <Button
                   type="submit"
-                  className="shadow-none"
+                  className="w-full justify-center shadow-none sm:w-auto"
                   disabled={saveCredentialsMutation.isPending}
                 >
                   {saveCredentialsMutation.isPending
@@ -557,7 +484,7 @@ export default function AdminGroupDetailPage() {
                 Provisioning Undangan Peserta (INVITE)
               </h2>
               <p className="text-xs text-slate-500">
-                Kirim undangan ke email peserta lalu tandai sebagai SENT.
+                Kirim undangan ke email peserta lalu tandai status undangan sebagai SENT.
               </p>
             </div>
 
@@ -567,11 +494,62 @@ export default function AdminGroupDetailPage() {
                 description="Belum ada peserta dalam grup ini."
               />
             ) : (
-              <Table
-                columns={inviteColumns}
-                data={orders}
-                rowKey={(ord) => ord.id}
-              />
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeader>Order &amp; Peserta</TableHeader>
+                    <TableHeader>Email Undangan</TableHeader>
+                    <TableHeader>Status Invite</TableHeader>
+                    <TableHeader className="text-right">Aksi</TableHeader>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {orders.map((ord) => {
+                    const sent = isOrderInviteSent(ord);
+                    const eligible = isOrderPaidOrActive(ord);
+
+                    return (
+                      <TableRow key={ord.id}>
+                        <TableCell>
+                          <div>
+                            <p className="font-medium text-slate-900">
+                              {ord?.user?.name || ord?.customer_name || `Order #${ord?.id}`}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {ord?.code || `Order #${ord?.id}`}
+                            </p>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <span className="text-xs text-slate-800">
+                            {ord?.invite_email || ord?.user?.email || '-'}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <Badge>{sent ? 'SENT' : normalizeStatus(ord?.invite_status, 'PENDING')}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {!eligible ? (
+                            <span className="text-xs text-slate-400">
+                              Order belum PAID/ACTIVE
+                            </span>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant={sent ? 'secondary' : 'primary'}
+                              className="shadow-none"
+                              disabled={sent || markInviteSentMutation.isPending}
+                              onClick={() => handleMarkInviteSent(ord)}
+                            >
+                              {sent ? 'Sudah SENT' : 'Tandai Undangan Terkirim (SENT)'}
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
             )}
           </CardBody>
         </Card>
@@ -589,11 +567,51 @@ export default function AdminGroupDetailPage() {
               description="Belum ada order peserta di grup ini."
             />
           ) : (
-            <Table
-              columns={orderColumns}
-              data={orders}
-              rowKey={(ord) => ord.id}
-            />
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeader>Order</TableHeader>
+                  <TableHeader>Peserta</TableHeader>
+                  <TableHeader>Status Order</TableHeader>
+                  <TableHeader>
+                    {accessType === 'SHARED_LOGIN' ? 'Profile Label' : 'Invite Email'}
+                  </TableHeader>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {orders.map((ord) => (
+                  <TableRow key={ord.id}>
+                    <TableCell>
+                      <span className="font-medium text-slate-900">
+                        {ord?.code || `Order #${ord?.id}`}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <div>
+                        <p className="text-slate-900">
+                          {ord?.user?.name || ord?.customer_name || '-'}
+                        </p>
+                        {ord?.user?.email && (
+                          <p className="text-xs text-slate-500">{ord.user.email}</p>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge>
+                        {normalizeStatus(ord?.status || ord?.order_status, 'PENDING')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <span className="text-xs text-slate-700">
+                        {accessType === 'SHARED_LOGIN'
+                          ? ord?.profile_label || '-'
+                          : ord?.invite_email || ord?.user?.email || '-'}
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
         </CardBody>
       </Card>
@@ -611,32 +629,34 @@ export default function AdminGroupDetailPage() {
       <Modal
         isOpen={isCancelModalOpen}
         onClose={handleCloseCancelModal}
-        title="Batalkan Grup Darurat (Auto-Refund)"
+        title="Batalkan Grup Darurat"
       >
         <form onSubmit={handleSubmitEmergencyCancel} className="space-y-4">
           <Alert variant="danger" title="Peringatan Pembatalan Darurat">
-            Pembatalan darurat akan membatalkan grup ini dan memicu proses auto-refund untuk seluruh peserta PAID.
+            Pembatalan darurat akan membatalkan grup ini dan memicu proses pembatalan/refund otomatis sesuai aturan sistem.
           </Alert>
 
           {cancelError && (
-            <Alert variant="danger" title="Alasan Wajib Diisi">
+            <Alert variant="danger" title="Alasan Belum Sesuai">
               {cancelError}
             </Alert>
           )}
 
-          <FormField label="Alasan Pembatalan Darurat (Wajib)">
+          <FormField label="Alasan Pembatalan Darurat (Min. 5 Karakter)">
             <Input
               value={cancelReason}
               onChange={(event) => {
                 setCancelReason(event.target.value);
                 if (cancelError) setCancelError('');
               }}
+              minLength={5}
+              maxLength={255}
               placeholder="Contoh: Penyedia layanan menghentikan paket family secara mendadak."
               required
             />
           </FormField>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="secondary"
@@ -650,7 +670,7 @@ export default function AdminGroupDetailPage() {
               type="submit"
               variant="danger"
               className="shadow-none"
-              disabled={!cancelReason.trim() || cancelEmergencyMutation.isPending}
+              disabled={cancelReason.trim().length < 5 || cancelEmergencyMutation.isPending}
             >
               {cancelEmergencyMutation.isPending
                 ? 'Membatalkan...'
