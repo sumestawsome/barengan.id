@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Alert from '@/components/ui/Alert';
 import Button from '@/components/ui/Button';
@@ -79,6 +79,7 @@ export default function AdminVerificationPage() {
   // Modal Approve
   const [approveTarget, setApproveTarget] = useState(null);
   const [amountReceived, setAmountReceived] = useState('');
+  const [approveError, setApproveError] = useState('');
 
   // Modal Reject
   const [rejectTarget, setRejectTarget] = useState(null);
@@ -161,6 +162,7 @@ export default function AdminVerificationPage() {
 
   function handleOpenApprove(item) {
     setForbiddenAlert('');
+    setApproveError('');
     const expected = Number(
       item.amount_expected ?? item.expected_amount ?? item.amount ?? 0
     );
@@ -171,6 +173,7 @@ export default function AdminVerificationPage() {
   function handleCloseApprove() {
     setApproveTarget(null);
     setAmountReceived('');
+    setApproveError('');
   }
 
   async function handleSubmitApprove(event) {
@@ -188,13 +191,20 @@ export default function AdminVerificationPage() {
         },
       });
       handleCloseApprove();
-    } catch (err) {
-      if (err?.response?.status === 403) {
-        setForbiddenAlert(
+} catch (err) {
+      const status = err?.response?.status;
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Gagal memproses approval order.';
+      if (status === 403) {
+        const forbiddenMsg =
           err?.response?.data?.message ||
-            '403 Forbidden: Admin tidak diperbolehkan memverifikasi ordernya sendiri.'
-        );
-        handleCloseApprove();
+          '403 Forbidden: Admin tidak diperbolehkan menyetujui order miliknya sendiri.';
+        setApproveError(forbiddenMsg);
+        setForbiddenAlert(forbiddenMsg);
+      } else {
+        setApproveError(msg);
       }
     }
   }
@@ -463,6 +473,11 @@ export default function AdminVerificationPage() {
         title="Approve Pembayaran Order"
       >
         <form onSubmit={handleSubmitApprove} className="space-y-4">
+          {approveError && (
+            <Alert variant="danger" title="Penolakan Verifikasi">
+              {approveError}
+            </Alert>
+          )}
           <p className="text-xs text-slate-600">
             Nominal diharapkan:{' '}
             <span className="font-semibold text-slate-900">
