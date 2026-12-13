@@ -50,7 +50,7 @@ export function useCreateAdminGroup() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminGroupsKeys.all, 'list'] });
       queryClient.invalidateQueries({ queryKey: ['admin-master', 'dashboard'] });
-      toast.success('Grup baru berstatus OPEN berhasil dibuat.');
+      toast.success('Grup baru berhasil dibuat.');
     },
     onError: (err) => {
       toast.error(getErrorMessage(err, 'Gagal membuat grup baru.'));
@@ -85,7 +85,7 @@ export function useSaveGroupSharedCredentials(groupId) {
 export function useMarkGroupInviteSent(groupId) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ orderId, payload }) => markGroupInviteSent(groupId, orderId, payload),
+    mutationFn: ({ orderId, payload }) => markGroupInviteSent(orderId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminGroupsKeys.detail(groupId) });
       queryClient.invalidateQueries({ queryKey: [...adminGroupsKeys.all, 'list'] });
@@ -121,10 +121,10 @@ export function useCancelAdminGroupEmergency(groupId) {
       queryClient.invalidateQueries({ queryKey: adminGroupsKeys.detail(groupId) });
       queryClient.invalidateQueries({ queryKey: [...adminGroupsKeys.all, 'list'] });
       queryClient.invalidateQueries({ queryKey: ['admin-master', 'dashboard'] });
-      toast.success('Grup berhasil dibatalkan secara darurat dan auto-refund dipicu.');
+      toast.success('Grup berhasil dibatalkan secara darurat.');
     },
     onError: (err) => {
-      toast.error(getErrorMessage(err, 'Gagal membatalkan grup secara darurat.'));
+      toast.error(getErrorMessage(err, 'Gagal membatalkan grup darurat.'));
     },
   });
 }
