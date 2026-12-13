@@ -2,13 +2,18 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('groups', function (Blueprint $table) {
+        $draftKeyExpr = DB::getDriverName() === 'sqlite'
+            ? "CASE WHEN status = 'DRAFT' THEN (creator_user_id || ':' || plan_id) ELSE NULL END"
+            : "IF(status = 'DRAFT', CONCAT(creator_user_id, ':', plan_id), NULL)";
+
+        Schema::create('groups', function (Blueprint $table) use ($draftKeyExpr) {
             $table->id();
             $table->string('code', 30)->unique();
             $table->foreignId('plan_id')->constrained('plans');
@@ -26,7 +31,7 @@ return new class extends Migration
 
             $table->string('draft_key', 100)
                 ->nullable()
-                ->storedAs("IF(status = 'DRAFT', CONCAT(creator_user_id, ':', plan_id), NULL)")
+                ->storedAs($draftKeyExpr)
                 ->unique();
 
             $table->decimal('price_snapshot', 12, 2)->unsigned();

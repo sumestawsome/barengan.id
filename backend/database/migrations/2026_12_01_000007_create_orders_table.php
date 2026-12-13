@@ -2,13 +2,18 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('orders', function (Blueprint $table) {
+        $activeSlotExpr = DB::getDriverName() === 'sqlite'
+            ? "CASE WHEN status IN ('AWAITING_PAYMENT','PENDING_VERIFICATION','REVISION_REQUIRED','PAID','ACTIVE') THEN (group_id || ':' || user_id) ELSE NULL END"
+            : "IF(status IN ('AWAITING_PAYMENT','PENDING_VERIFICATION','REVISION_REQUIRED','PAID','ACTIVE'), CONCAT(group_id, ':', user_id), NULL)";
+
+        Schema::create('orders', function (Blueprint $table) use ($activeSlotExpr) {
             $table->id();
             $table->string('order_code', 35)->unique();
             $table->foreignId('group_id')->constrained('groups');
@@ -26,7 +31,7 @@ return new class extends Migration
 
             $table->string('active_slot_key', 100)
                 ->nullable()
-                ->storedAs("IF(status IN ('AWAITING_PAYMENT','PENDING_VERIFICATION','REVISION_REQUIRED','PAID','ACTIVE'), CONCAT(group_id, ':', user_id), NULL)")
+                ->storedAs($activeSlotExpr)
                 ->unique();
 
             $table->enum('payment_method', ['BANK_TRANSFER', 'WALLET']);
