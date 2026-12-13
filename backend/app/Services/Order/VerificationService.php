@@ -81,48 +81,56 @@ class VerificationService
      */
     public function verifyOrderProof(PaymentProof $proof, User $admin, array $payload): array
     {
-        return DB::transaction(function () use ($proof, $admin, $payload) {
-            /** @var PaymentProof $lockedProof */
-            $lockedProof = PaymentProof::where('id', $proof->id)->lockForUpdate()->firstOrFail();
+        try {
+            return DB::transaction(function () use ($proof, $admin, $payload) {
+                /** @var PaymentProof $lockedProof */
+                $lockedProof = PaymentProof::where('id', $proof->id)->lockForUpdate()->firstOrFail();
 
-            if ($lockedProof->status !== PaymentProofStatus::PENDING) {
-                throw new BusinessException('Bukti pembayaran ini sudah diverifikasi sebelumnya.', 422);
-            }
+                if ($lockedProof->status !== PaymentProofStatus::PENDING) {
+                    throw new BusinessException('Bukti pembayaran ini sudah diverifikasi sebelumnya.', 422);
+                }
 
-            /** @var Order $lockedOrder */
-            $lockedOrder = Order::where('id', $lockedProof->order_id)->lockForUpdate()->firstOrFail();
+                /** @var Order $lockedOrder */
+                $lockedOrder = Order::where('id', $lockedProof->order_id)->lockForUpdate()->firstOrFail();
 
-            /** @var Group $lockedGroup */
-            $lockedGroup = Group::where('id', $lockedOrder->group_id)->lockForUpdate()->firstOrFail();
+                /** @var Group $lockedGroup */
+                $lockedGroup = Group::where('id', $lockedOrder->group_id)->lockForUpdate()->firstOrFail();
 
-            // Wajib blokir admin approve/review pesanan sendiri (403 Forbidden)
-            if ($lockedOrder->user_id === $admin->id) {
+                // Wajib blokir admin approve/review pesanan sendiri (403 Forbidden)
+                if ($lockedOrder->user_id === $admin->id) {
+                    throw new BusinessException(
+                        'Admin dilarang memverifikasi order miliknya sendiri.',
+                        403,
+                        'SELF_APPROVE_FORBIDDEN'
+                    );
+                }
+
+                $action = strtolower($payload['action']); // 'approve' atau 'reject'
+                $amountReceived = isset($payload['amount_received']) ? (float) $payload['amount_received'] : 0.0;
+                $oldOrderState = $lockedOrder->toArray();
+
+                if ($action === 'approve') {
+                    return $this->handleApprove($lockedProof, $lockedOrder, $lockedGroup, $admin, $amountReceived, $oldOrderState);
+                }
+
+                return $this->handleReject($lockedProof, $lockedOrder, $lockedGroup, $admin, $payload, $amountReceived, $oldOrderState);
+            });
+        } catch (BusinessException $e) {
+            if ($e->getErrorCode() === 'SELF_APPROVE_FORBIDDEN') {
+                // Catat audit log di luar transaksi agar tidak ikut ter-rollback saat 403 dilempar
                 $this->auditLogger->log(
                     $admin->id,
                     'SELF_APPROVE_BLOCKED',
                     'order',
-                    (string) $lockedOrder->id,
+                    (string) $proof->order_id,
                     null,
                     null,
                     'Admin dilarang memverifikasi order miliknya sendiri.'
                 );
-                throw new BusinessException(
-                    'Admin dilarang memverifikasi order miliknya sendiri.',
-                    403,
-                    'SELF_APPROVE_FORBIDDEN'
-                );
             }
 
-            $action = strtolower($payload['action']); // 'approve' atau 'reject'
-            $amountReceived = isset($payload['amount_received']) ? (float) $payload['amount_received'] : 0.0;
-            $oldOrderState = $lockedOrder->toArray();
-
-            if ($action === 'approve') {
-                return $this->handleApprove($lockedProof, $lockedOrder, $lockedGroup, $admin, $amountReceived, $oldOrderState);
-            }
-
-            return $this->handleReject($lockedProof, $lockedOrder, $lockedGroup, $admin, $payload, $amountReceived, $oldOrderState);
-        });
+            throw $e;
+        }
     }
 
     protected function handleApprove(
