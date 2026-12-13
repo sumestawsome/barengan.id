@@ -34,6 +34,38 @@ function formatRupiah(amount) {
   return `Rp ${num.toLocaleString('id-ID')}`;
 }
 
+function resolveProductDetailErrorMessage(err) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Terjadi konflik data produk atau grup. Muat ulang halaman lalu coba kembali.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Anda tidak memiliki izin untuk melihat detail produk ini.'
+    );
+  }
+
+  return (
+    data?.message ||
+    err?.message ||
+    'Detail paket patungan tidak dapat dimuat.'
+  );
+}
+
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -114,11 +146,7 @@ export default function ProductDetailPage() {
         <DynamicSeo title="Produk Tidak Ditemukan — Barengan.id" />
         <EmptyState
           title="Produk tidak ditemukan"
-          description={
-            error?.response?.data?.message ||
-            error?.message ||
-            'Detail paket patungan tidak dapat dimuat.'
-          }
+          description={resolveProductDetailErrorMessage(error)}
           action={
             <Button type="button" onClick={() => navigate('/catalog')}>
               Kembali ke Katalog
@@ -149,7 +177,7 @@ export default function ProductDetailPage() {
 
       {/* Breadcrumb & Tombol Kembali */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2">
           <nav
             aria-label="Breadcrumb"
             className="flex flex-wrap items-center gap-2 text-xs text-slate-500"
@@ -160,7 +188,7 @@ export default function ProductDetailPage() {
             <span>/</span>
             <span>{categoryName || 'Langganan'}</span>
             <span>/</span>
-            <span className="font-medium text-slate-800">{product.name}</span>
+            <span className="break-words font-medium text-slate-800">{product.name}</span>
           </nav>
 
           <Button
@@ -177,9 +205,9 @@ export default function ProductDetailPage() {
 
       {/* Header Produk + Thumbnail + Panduan */}
       <Card className="border border-slate-200 shadow-none">
-        <CardBody className="space-y-5 p-6">
+        <CardBody className="space-y-5 p-4 sm:p-6">
           <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-            <div className="max-w-2xl space-y-3">
+            <div className="min-w-0 max-w-2xl space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge>{accessType}</Badge>
                 {categoryName ? (
@@ -188,23 +216,23 @@ export default function ProductDetailPage() {
                   </span>
                 ) : null}
                 <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                  <Clock className="h-3.5 w-3.5" />
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
                   Auto-refresh slot tiap 15 detik
                 </span>
               </div>
 
-              <Heading as="h1" className="text-2xl font-bold text-slate-900 md:text-3xl">
+              <Heading as="h1" className="break-words text-xl font-bold text-slate-900 sm:text-2xl md:text-3xl">
                 {product.name}
               </Heading>
 
               {product.short_description ? (
-                <Text className="text-sm font-medium text-slate-700">
+                <Text className="break-words text-sm font-medium text-slate-700">
                   {product.short_description}
                 </Text>
               ) : null}
 
               {product.description ? (
-                <Text className="text-sm leading-relaxed text-slate-600">
+                <Text className="break-words text-sm leading-relaxed text-slate-600">
                   {product.description}
                 </Text>
               ) : null}
@@ -214,7 +242,7 @@ export default function ProductDetailPage() {
               <img
                 src={product.thumbnail_url}
                 alt={product.name}
-                className="h-28 w-28 shrink-0 rounded-xl border border-slate-200 object-cover"
+                className="h-24 w-24 shrink-0 rounded-xl border border-slate-200 object-cover sm:h-28 sm:w-28"
               />
             ) : (
               <div
@@ -230,7 +258,7 @@ export default function ProductDetailPage() {
           <div className="grid gap-4 border-t border-slate-100 pt-5 md:grid-cols-2">
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <ShieldCheck className="h-4 w-4 text-[#023E8A]" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#023E8A]" />
                 <Heading as="h2" className="text-sm font-semibold text-slate-900">
                   Tipe Akses: {accessType}
                 </Heading>
@@ -244,7 +272,7 @@ export default function ProductDetailPage() {
 
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <Sparkles className="h-4 w-4 text-[#023E8A]" />
+                <Sparkles className="h-4 w-4 shrink-0 text-[#023E8A]" />
                 <Heading as="h2" className="text-sm font-semibold text-slate-900">
                   Panduan Penggunaan (Usage Guide)
                 </Heading>
@@ -271,18 +299,18 @@ export default function ProductDetailPage() {
           />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {plans.map((plan) => {
+            {plans.map((plan, idx) => {
               const isSelected = activePlan && Number(activePlan.id) === Number(plan.id);
               return (
                 <Card
-                  key={plan.id}
+                  key={plan?.id ?? `plan-${idx}`}
                   className={`border shadow-none ${
                     isSelected ? 'border-[#023E8A] ring-2 ring-[#023E8A]/15' : 'border-slate-200'
                   }`}
                 >
-                  <CardBody className="flex h-full flex-col justify-between gap-4 p-5">
+                  <CardBody className="flex h-full flex-col justify-between gap-4 p-4 sm:p-5">
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <Heading as="h3" className="text-base font-semibold text-slate-900">
                           {plan.name || `${plan.duration_days || 30} Hari`}
                         </Heading>
@@ -376,7 +404,7 @@ export default function ProductDetailPage() {
             />
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {openGroups.map((group) => {
+              {openGroups.map((group, idx) => {
                 const capacity = Number(
                   group.capacity_snapshot ?? group.capacity ?? activePlan.capacity ?? 1
                 );
@@ -395,13 +423,13 @@ export default function ProductDetailPage() {
                 );
 
                 return (
-                  <Card key={group.id} className="border border-slate-200 shadow-none">
-                    <CardBody className="space-y-4 p-5">
-                      <div className="flex items-center justify-between gap-2">
+                  <Card key={group?.id ?? `group-${idx}`} className="border border-slate-200 shadow-none">
+                    <CardBody className="space-y-4 p-4 sm:p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <Users className="h-4 w-4 text-[#023E8A]" />
+                          <Users className="h-4 w-4 shrink-0 text-[#023E8A]" />
                           <Text as="span" className="text-sm font-bold text-slate-900">
-                            {group.code || `Grup #${group.id}`}
+                            {group.code || `Grup #${group?.id ?? idx + 1}`}
                           </Text>
                         </div>
                         <StatusBadge status={group.status} />
@@ -430,7 +458,7 @@ export default function ProductDetailPage() {
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                          <div className="flex items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-3">
                             <span className="font-medium text-emerald-700">
                               PAID: {paidCount} slot
                             </span>
@@ -449,9 +477,9 @@ export default function ProductDetailPage() {
 
                       <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-slate-600">
                         {group.expires_at ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock className="h-3.5 w-3.5 text-slate-500" />
-                            Berakhir:
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                            <span>Berakhir:</span>
                             <Countdown
                               targetTime={group.expires_at}
                               onExpire={() => refetch()}
@@ -507,7 +535,7 @@ export default function ProductDetailPage() {
                     onClick={() => toggleFaq(faqId)}
                     className="flex w-full cursor-pointer items-center justify-between gap-4 p-4 text-left"
                   >
-                    <span className="text-sm font-semibold text-slate-900">
+                    <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900">
                       {faq.question}
                     </span>
                     {isOpen ? (

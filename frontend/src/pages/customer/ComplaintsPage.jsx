@@ -39,6 +39,34 @@ const COMPLAINT_STATUS_META = {
   CLOSED: { label: 'Ditutup', variant: 'neutral' },
 };
 
+function resolveComplaintErrorMessage(err, fallbackMessage) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Terjadi konflik data atau status komplain. Muat ulang halaman lalu coba kembali.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Anda tidak memiliki izin untuk mengakses atau mengirim komplain pesanan ini.'
+    );
+  }
+
+  return data?.message || err?.message || fallbackMessage;
+}
+
 function extractOrdersFromResponse(resData) {
   const payload = resData?.data ?? resData ?? {};
   const list = Array.isArray(payload)
@@ -177,10 +205,10 @@ export default function ComplaintsPage() {
       await refetchComplaints();
     },
     onError: (err) => {
-      const msg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Gagal mengirimkan pengaduan.';
+      const msg = resolveComplaintErrorMessage(
+        err,
+        'Gagal mengirimkan pengaduan.'
+      );
       setFormError(msg);
       toast.error(msg);
     },
@@ -237,7 +265,7 @@ export default function ComplaintsPage() {
         {/* Kolom Kiri: Form Pengaduan */}
         <div className="lg:col-span-6">
           <Card className="border border-slate-200 shadow-none">
-            <CardBody className="space-y-4 p-5">
+            <CardBody className="space-y-4 p-4 sm:p-5">
               <div className="flex items-center gap-2">
                 <MessageSquareWarning className="h-4 w-4 text-[#023E8A]" />
                 <Heading as="h2" className="text-base font-semibold text-slate-900">
@@ -320,7 +348,7 @@ export default function ComplaintsPage() {
         {/* Kolom Kanan: Riwayat Komplain & Balasan Admin */}
         <div className="lg:col-span-6">
           <Card className="border border-slate-200 shadow-none">
-            <CardBody className="space-y-4 p-5">
+            <CardBody className="space-y-4 p-4 sm:p-5">
               <Heading as="h2" className="text-base font-semibold text-slate-900">
                 Riwayat Komplain &amp; Balasan Admin
               </Heading>
@@ -333,11 +361,10 @@ export default function ComplaintsPage() {
               ) : isComplaintsError ? (
                 <EmptyState
                   title="Gagal memuat riwayat komplain"
-                  description={
-                    complaintsError?.response?.data?.message ||
-                    complaintsError?.message ||
+                  description={resolveComplaintErrorMessage(
+                    complaintsError,
                     'Data komplain tidak dapat dimuat.'
-                  }
+                  )}
                   action={
                     <Button type="button" onClick={() => refetchComplaints()}>
                       Muat Ulang
@@ -351,7 +378,7 @@ export default function ComplaintsPage() {
                 />
               ) : (
                 <div className="space-y-3">
-                  {complaints.map((item) => {
+                  {complaints.map((item, idx) => {
                     const orderRef =
                       item?.order?.order_code ||
                       item?.order?.order_number ||
@@ -365,14 +392,14 @@ export default function ComplaintsPage() {
 
                     return (
                       <div
-                        key={item.id}
+                        key={item?.id ?? `complaint-${idx}`}
                         className="space-y-2.5 rounded-xl border border-slate-200 p-4"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Text className="text-sm font-semibold text-slate-900">
-                            {item.subject || item.title || `Komplain #${item.id}`}
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <Text className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900">
+                            {item.subject || item.title || `Komplain #${item?.id ?? idx + 1}`}
                           </Text>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             {item.category ? <Badge>{item.category}</Badge> : null}
                             {item.status ? (
                               (() => {
@@ -398,14 +425,14 @@ export default function ComplaintsPage() {
                           </strong>
                         </Text>
 
-                        <Text className="text-xs leading-relaxed text-slate-700">
+                        <Text className="break-words text-xs leading-relaxed text-slate-700">
                           {item.description || '-'}
                         </Text>
 
                         {adminReply ? (
                           <div className="rounded-lg border border-blue-100 bg-blue-50/50 p-3 text-xs">
                             <p className="font-semibold text-[#023E8A]">Balasan Admin:</p>
-                            <p className="mt-1 whitespace-pre-line text-slate-700">
+                            <p className="mt-1 whitespace-pre-line break-words text-slate-700">
                               {adminReply}
                             </p>
                           </div>

@@ -34,6 +34,38 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
 }
 
+function resolveCheckoutErrorMessage(err) {
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstFieldErrors = Object.values(data.errors).flat().filter(Boolean);
+    if (firstFieldErrors.length > 0) {
+      return String(firstFieldErrors[0]);
+    }
+  }
+
+  if (status === 409) {
+    return (
+      data?.message ||
+      'Slot pada grup ini baru saja penuh. Silakan pilih grup lain atau ajukan grup baru.'
+    );
+  }
+
+  if (status === 403) {
+    return (
+      data?.message ||
+      'Anda tidak memiliki izin untuk melakukan checkout pada paket atau grup ini.'
+    );
+  }
+
+  return (
+    data?.message ||
+    err?.message ||
+    'Gagal memproses checkout. Silakan coba lagi.'
+  );
+}
+
 async function fetchCurrentUser() {
   const response = await apiClient.get('/auth/me');
   return response?.data?.data ?? response?.data ?? null;
@@ -146,22 +178,13 @@ export default function CheckoutPage() {
     },
     onError: (err) => {
       const status = err?.response?.status;
-      if (status === 409) {
-        const msg =
-          err?.response?.data?.message ||
-          'Slot pada grup ini baru saja penuh. Silakan pilih grup lain atau ajukan grup baru.';
-        setFormError(msg);
-        toast.error(msg);
-        refetchProduct();
-        return;
-      }
-
-      const msg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Gagal memproses checkout. Silakan coba lagi.';
+      const msg = resolveCheckoutErrorMessage(err);
       setFormError(msg);
       toast.error(msg);
+
+      if (status === 409) {
+        refetchProduct();
+      }
     },
   });
 
@@ -244,11 +267,7 @@ export default function CheckoutPage() {
         <DynamicSeo title="Checkout — Barengan.id" noindex />
         <EmptyState
           title="Data checkout tidak tersedia"
-          description={
-            productError?.response?.data?.message ||
-            productError?.message ||
-            'Pilih produk dan paket terlebih dahulu dari katalog sebelum melanjutkan checkout.'
-          }
+          description={resolveCheckoutErrorMessage(productError)}
           action={
             <Button type="button" onClick={() => navigate('/catalog')}>
               Kembali ke Katalog
@@ -282,7 +301,7 @@ export default function CheckoutPage() {
         <div className="space-y-6 lg:col-span-7">
           {accessType === 'INVITE' ? (
             <Card className="border border-slate-200 shadow-none">
-              <CardBody className="space-y-3 p-5">
+              <CardBody className="space-y-3 p-4 sm:p-5">
                 <div>
                   <Heading as="h2" className="text-base font-semibold text-slate-900">
                     Email Undangan (Invite Email)
@@ -303,7 +322,7 @@ export default function CheckoutPage() {
           ) : null}
 
           <Card className="border border-slate-200 shadow-none">
-            <CardBody className="space-y-4 p-5">
+            <CardBody className="space-y-4 p-4 sm:p-5">
               <div>
                 <Heading as="h2" className="text-base font-semibold text-slate-900">
                   Metode Pembayaran
@@ -324,12 +343,12 @@ export default function CheckoutPage() {
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   )}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-slate-900">
                       Transfer Bank Manual
                     </span>
                     {activePaymentMethod === 'BANK_TRANSFER' ? (
-                      <CheckCircle2 className="h-4 w-4 text-[#023E8A]" />
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#023E8A]" />
                     ) : null}
                   </div>
                   <Text className="mt-1 text-xs text-slate-600">
@@ -350,13 +369,13 @@ export default function CheckoutPage() {
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   )}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-                      <Wallet className="h-4 w-4 text-[#023E8A]" />
+                      <Wallet className="h-4 w-4 shrink-0 text-[#023E8A]" />
                       Saldo Dompet
                     </span>
                     {activePaymentMethod === 'WALLET' ? (
-                      <CheckCircle2 className="h-4 w-4 text-[#023E8A]" />
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#023E8A]" />
                     ) : null}
                   </div>
                   <Text className="mt-1 text-xs text-slate-600">
@@ -376,7 +395,7 @@ export default function CheckoutPage() {
           </Card>
 
           <Card className="border border-slate-200 shadow-none">
-            <CardBody className="space-y-3 p-5">
+            <CardBody className="space-y-3 p-4 sm:p-5">
               <div className="flex items-start gap-2.5">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#023E8A]" />
                 <Text className="text-xs leading-relaxed text-slate-600">
@@ -406,7 +425,7 @@ export default function CheckoutPage() {
         {/* Kolom Kanan: Ringkasan Harga Terbaru dari Server */}
         <div className="lg:col-span-5">
           <Card className="border border-slate-200 shadow-none">
-            <CardBody className="space-y-4 p-5">
+            <CardBody className="space-y-4 p-4 sm:p-5">
               <Heading as="h2" className="text-base font-semibold text-slate-900">
                 Ringkasan Pesanan
               </Heading>
@@ -416,7 +435,7 @@ export default function CheckoutPage() {
                   <Text as="span" className="text-slate-500">
                     Produk
                   </Text>
-                  <Text as="span" className="font-semibold text-slate-900">
+                  <Text as="span" className="text-right font-semibold text-slate-900">
                     {product.name}
                   </Text>
                 </div>
@@ -424,7 +443,7 @@ export default function CheckoutPage() {
                   <Text as="span" className="text-slate-500">
                     Paket
                   </Text>
-                  <Text as="span" className="font-medium text-slate-800">
+                  <Text as="span" className="text-right font-medium text-slate-800">
                     {selectedPlan.name || `${selectedPlan.duration_days} Hari`}
                   </Text>
                 </div>
@@ -434,7 +453,7 @@ export default function CheckoutPage() {
                       <Text as="span" className="text-slate-500">
                         Grup
                       </Text>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
                         <Text as="span" className="font-semibold text-slate-900">
                           {selectedGroup.code}
                         </Text>
@@ -450,7 +469,7 @@ export default function CheckoutPage() {
                       </Text>
                     </div>
                     {selectedGroup.expires_at ? (
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <Text as="span" className="text-slate-500">
                           Batas Waktu Grup
                         </Text>
@@ -473,7 +492,7 @@ export default function CheckoutPage() {
                 )}
               </div>
 
-              <div className="flex items-baseline justify-between pt-1">
+              <div className="flex items-baseline justify-between gap-2 pt-1">
                 <Text as="span" className="text-sm font-semibold text-slate-700">
                   Total Tagihan (Server)
                 </Text>

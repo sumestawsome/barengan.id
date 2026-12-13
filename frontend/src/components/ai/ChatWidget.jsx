@@ -40,59 +40,67 @@ export default function ChatWidget() {
     if (!inputValue.trim() || isLoading) return;
     const text = inputValue;
     setInputValue('');
-    await sendMessage(text);
+    try {
+      await sendMessage(text);
+    } catch {
+      // Penanganan error 403/409/422 ditangani di store agar tidak memicu unhandled rejection
+    }
   };
 
   const handleQuickPrompt = async (prompt) => {
     if (isLoading) return;
-    await sendMessage(prompt);
+    try {
+      await sendMessage(prompt);
+    } catch {
+      // Penanganan error 403/409/422 ditangani di store agar tidak memicu unhandled rejection
+    }
   };
 
   const showQuickPrompts = messages.length <= 1;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3 font-sans">
+    <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-3 font-sans sm:bottom-5 sm:right-5">
       {isOpen ? (
-        <Card className="w-[calc(100vw-2.5rem)] sm:w-96 rounded-xl border border-slate-200 bg-white shadow-none overflow-hidden">
-          <CardHeader className="px-4 py-3 bg-[#023E8A] text-white border-b border-[#023E8A] flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+        <Card className="w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-none sm:w-96">
+          <CardHeader className="flex items-center justify-between gap-2 border-b border-[#023E8A] bg-[#023E8A] px-3.5 py-3 text-white sm:px-4">
+            <div className="flex min-w-0 items-center gap-2.5">
               <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/15 text-white">
-                <Bot className="w-4 h-4" />
+                <Bot className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <h2 className="text-sm font-bold leading-tight truncate">
+                <h2 className="truncate text-sm font-bold leading-tight">
                   Asisten Barengan.id
                 </h2>
-                <p className="text-[11px] text-blue-100 truncate">
+                <p className="truncate text-[11px] text-blue-100">
                   Info katalog, slot OPEN &amp; FAQ resmi
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={clearMessages}
                 title="Mulai percakapan baru"
                 aria-label="Reset percakapan"
-                className="p-1.5 rounded-lg text-blue-100 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+                className="cursor-pointer rounded-lg p-1.5 text-blue-100 transition-colors hover:bg-white/15 hover:text-white"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={closeChat}
                 title="Tutup chat"
                 aria-label="Tutup asisten chat"
-                className="p-1.5 rounded-lg text-blue-100 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+                className="cursor-pointer rounded-lg p-1.5 text-blue-100 transition-colors hover:bg-white/15 hover:text-white"
               >
-                <X className="w-4 h-4" />
+                <X className="h-4 w-4" />
               </button>
             </div>
           </CardHeader>
 
-          <CardBody className="p-3.5 h-80 sm:h-96 overflow-y-auto bg-[#F4F6F9]/60 space-y-3">
-            {messages.map((msg) => {
+          <CardBody className="h-80 space-y-3 overflow-y-auto bg-[#F4F6F9]/60 p-3 sm:h-96 sm:p-3.5">
+            {messages.map((msg, msgIdx) => {
               const isUser = msg.role === 'user';
               const plans = Array.isArray(msg.recommended_plans)
                 ? msg.recommended_plans
@@ -100,20 +108,20 @@ export default function ChatWidget() {
 
               return (
                 <div
-                  key={msg.id}
+                  key={msg?.id ?? `msg-${msgIdx}`}
                   className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} gap-2`}
                 >
                   <div
                     className={
                       isUser
-                        ? 'max-w-[85%] rounded-xl rounded-br-sm bg-[#023E8A] text-white px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line'
-                        : 'max-w-[90%] rounded-xl rounded-bl-sm bg-white border border-slate-200 text-slate-800 px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line'
+                        ? 'max-w-[85%] whitespace-pre-line break-words rounded-xl rounded-br-sm bg-[#023E8A] px-3.5 py-2.5 text-xs leading-relaxed text-white sm:text-sm'
+                        : 'max-w-[90%] whitespace-pre-line break-words rounded-xl rounded-bl-sm border border-slate-200 bg-white px-3.5 py-2.5 text-xs leading-relaxed text-slate-800 sm:text-sm'
                     }
                   >
                     {!isUser && msg.fallback ? (
                       <div className="mb-1.5">
-                        <Badge variant="neutral" className="text-[10px] px-2 py-0">
-                          <Sparkles className="w-2.5 h-2.5" />
+                        <Badge variant="neutral" className="px-2 py-0 text-[10px]">
+                          <Sparkles className="h-2.5 w-2.5" />
                           Mode Cadangan
                         </Badge>
                       </div>
@@ -123,16 +131,16 @@ export default function ChatWidget() {
 
                   {!isUser && plans.length > 0 ? (
                     <div className="w-full max-w-[92%] space-y-2">
-                      {plans.map((plan) => {
+                      {plans.map((plan, planIdx) => {
                         const remaining = Number(plan.remaining_slots ?? 0);
                         return (
                           <div
-                            key={plan.id}
-                            className="rounded-xl border border-slate-200 bg-white p-3 space-y-2"
+                            key={plan?.id ?? `${plan?.product_slug ?? 'plan'}-${planIdx}`}
+                            className="space-y-2 rounded-xl border border-slate-200 bg-white p-3"
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <p className="text-xs font-bold text-slate-900 truncate">
+                                <p className="truncate text-xs font-bold text-slate-900">
                                   {plan.product_name}
                                 </p>
                                 <p className="text-[11px] text-slate-500">
@@ -142,7 +150,7 @@ export default function ChatWidget() {
                               </div>
                               <Badge
                                 variant={remaining > 0 ? 'success' : 'warning'}
-                                className="text-[10px] shrink-0 tabular-nums"
+                                className="shrink-0 text-[10px] tabular-nums"
                               >
                                 {remaining > 0
                                   ? `${remaining} slot sisa`
@@ -150,8 +158,8 @@ export default function ChatWidget() {
                               </Badge>
                             </div>
 
-                            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-                              <span className="text-xs font-extrabold text-[#023E8A] tabular-nums">
+                            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-1">
+                              <span className="text-xs font-extrabold tabular-nums text-[#023E8A]">
                                 {formatRupiah(plan.price)}
                                 <span className="text-[11px] font-normal text-slate-500">
                                   /slot
@@ -160,10 +168,10 @@ export default function ChatWidget() {
 
                               <Link
                                 to={`/products/${encodeURIComponent(plan.product_slug)}`}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#EBF3FE] hover:bg-[#DCEAFE] text-[#023E8A] px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#EBF3FE] px-2.5 py-1 text-[11px] font-semibold text-[#023E8A] transition-colors hover:bg-[#DCEAFE]"
                               >
                                 <span>Lihat Paket</span>
-                                <ArrowRight className="w-3 h-3" />
+                                <ArrowRight className="h-3 w-3" />
                               </Link>
                             </div>
                           </div>
@@ -176,7 +184,7 @@ export default function ChatWidget() {
             })}
 
             {showQuickPrompts && !isLoading ? (
-              <div className="pt-1 space-y-1.5">
+              <div className="space-y-1.5 pt-1">
                 <p className="text-[11px] font-medium text-slate-500">
                   Pertanyaan cepat:
                 </p>
@@ -186,7 +194,7 @@ export default function ChatWidget() {
                       key={prompt}
                       type="button"
                       onClick={() => handleQuickPrompt(prompt)}
-                      className="rounded-full border border-slate-200 bg-white hover:border-[#023E8A] hover:bg-[#EBF3FE] text-slate-700 hover:text-[#023E8A] px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                      className="cursor-pointer rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-[#023E8A] hover:bg-[#EBF3FE] hover:text-[#023E8A]"
                     >
                       {prompt}
                     </button>
@@ -197,10 +205,10 @@ export default function ChatWidget() {
 
             {isLoading ? (
               <div className="flex items-start">
-                <div className="rounded-xl rounded-bl-sm bg-white border border-slate-200 px-3.5 py-2.5 text-xs text-slate-500 inline-flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#023E8A] animate-bounce" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#023E8A] animate-bounce [animation-delay:150ms]" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#023E8A] animate-bounce [animation-delay:300ms]" />
+                <div className="inline-flex items-center gap-1.5 rounded-xl rounded-bl-sm border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-500">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#023E8A]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#023E8A] [animation-delay:150ms]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#023E8A] [animation-delay:300ms]" />
                   <span className="ml-1">Menyiapkan jawaban...</span>
                 </div>
               </div>
@@ -209,9 +217,9 @@ export default function ChatWidget() {
             <div ref={listEndRef} />
           </CardBody>
 
-          <CardFooter className="p-3 bg-white border-t border-slate-200">
-            <form onSubmit={handleSubmit} className="flex items-center gap-2">
-              <div className="flex-1">
+          <CardFooter className="border-t border-slate-200 bg-white p-3">
+            <form onSubmit={handleSubmit} className="flex w-full min-w-0 items-center gap-2">
+              <div className="min-w-0 flex-1">
                 <Input
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
@@ -228,7 +236,7 @@ export default function ChatWidget() {
                 className="shrink-0 px-3"
                 aria-label="Kirim pesan"
               >
-                <Send className="w-4 h-4" />
+                <Send className="h-4 w-4" />
               </Button>
             </form>
           </CardFooter>
@@ -239,16 +247,16 @@ export default function ChatWidget() {
         type="button"
         onClick={toggleOpen}
         aria-label={isOpen ? 'Tutup asisten chat' : 'Buka asisten Barengan.id'}
-        className="inline-flex items-center gap-2 rounded-full bg-[#023E8A] hover:bg-[#022F6B] active:bg-[#012454] text-white px-4 h-12 text-sm font-semibold border border-[#023E8A] shadow-none transition-colors duration-150 cursor-pointer"
+        className="inline-flex h-12 cursor-pointer items-center gap-2 rounded-full border border-[#023E8A] bg-[#023E8A] px-4 text-sm font-semibold text-white shadow-none transition-colors duration-150 hover:bg-[#022F6B] active:bg-[#012454]"
       >
         {isOpen ? (
           <>
-            <X className="w-4 h-4 shrink-0" />
+            <X className="h-4 w-4 shrink-0" />
             <span>Tutup</span>
           </>
         ) : (
           <>
-            <MessageCircle className="w-4 h-4 shrink-0" />
+            <MessageCircle className="h-4 w-4 shrink-0" />
             <span>Tanya AI</span>
           </>
         )}
