@@ -295,9 +295,9 @@ class VerificationService
         }
 
         // Masih OPEN atau DRAFT & penolakan ke-1 atau ke-2 -> Beri waktu revisi 2 jam
-        $revisionMinutes = (int) config('barengan.revision_minutes', 120);
+        $revisionMinutes = (int) max(1, round((float) config('barengan.revision_hours', 2) * 60));
         $revisionExpiresAt = now('UTC')->addMinutes($revisionMinutes);
-
+        
         $order->update([
             'status' => OrderStatus::REVISION_REQUIRED,
             'rejection_count' => $newRejectionCount,
