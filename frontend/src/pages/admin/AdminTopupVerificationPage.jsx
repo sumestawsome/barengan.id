@@ -77,6 +77,7 @@ export default function AdminTopupVerificationPage() {
   // Modal Approve
   const [approveTarget, setApproveTarget] = useState(null);
   const [amountReceived, setAmountReceived] = useState('');
+  const [approveError, setApproveError] = useState('');
 
   // Modal Reject
   const [rejectTarget, setRejectTarget] = useState(null);
@@ -163,6 +164,7 @@ export default function AdminTopupVerificationPage() {
 
   function handleOpenApprove(item) {
     setForbiddenAlert('');
+    setApproveError('');
     const expected = Number(
       item.amount_expected ?? item.expected_amount ?? item.amount ?? 0
     );
@@ -173,6 +175,7 @@ export default function AdminTopupVerificationPage() {
   function handleCloseApprove() {
     setApproveTarget(null);
     setAmountReceived('');
+    setApproveError('');
   }
 
   async function handleSubmitApprove(event) {
@@ -190,13 +193,20 @@ export default function AdminTopupVerificationPage() {
         },
       });
       handleCloseApprove();
-    } catch (err) {
-      if (err?.response?.status === 403) {
-        setForbiddenAlert(
+} catch (err) {
+      const status = err?.response?.status;
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Gagal memproses approval top-up.';
+      if (status === 403) {
+        const forbiddenMsg =
           err?.response?.data?.message ||
-            '403 Forbidden: Admin tidak diperbolehkan memverifikasi transaksi miliknya sendiri.'
-        );
-        handleCloseApprove();
+          '403 Forbidden: Admin tidak diperbolehkan menyetujui transaksi miliknya sendiri.';
+        setApproveError(forbiddenMsg);
+        setForbiddenAlert(forbiddenMsg);
+      } else {
+        setApproveError(msg);
       }
     }
   }
@@ -463,6 +473,11 @@ export default function AdminTopupVerificationPage() {
         title="Approve Top-Up Saldo"
       >
         <form onSubmit={handleSubmitApprove} className="space-y-4">
+          {approveError && (
+            <Alert variant="danger" title="Penolakan Verifikasi">
+              {approveError}
+            </Alert>
+          )}
           <p className="text-xs text-slate-600">
             Nominal diharapkan:{' '}
             <span className="font-semibold text-slate-900">

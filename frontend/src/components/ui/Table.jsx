@@ -1,4 +1,4 @@
-import { cn } from '@/lib/cn';
+﻿import { cn } from '@/lib/cn';
 
 /**
  * Tabel data clean flat dengan pembungkus rounded-xl border-slate-200 dan divide-y.
@@ -40,7 +40,10 @@ export function TableRow({ children, className = '', ...props }) {
 export function TableHeader({ children, className = '', ...props }) {
   return (
     <th
-      className={cn('px-4 py-3 text-xs font-semibold text-slate-600 tracking-wide whitespace-nowrap', className)}
+      className={cn(
+        'px-3 py-2.5 xl:px-4 xl:py-3 text-xs font-semibold text-slate-600 tracking-wide whitespace-nowrap',
+        className
+      )}
       {...props}
     >
       {children}
@@ -50,7 +53,10 @@ export function TableHeader({ children, className = '', ...props }) {
 
 export function TableCell({ children, className = '', ...props }) {
   return (
-    <td className={cn('px-4 py-3.5 text-sm text-slate-700 align-middle', className)} {...props}>
+    <td
+      className={cn('px-3 py-3 xl:px-4 xl:py-3.5 text-sm text-slate-700 align-middle', className)}
+      {...props}
+    >
       {children}
     </td>
   );
