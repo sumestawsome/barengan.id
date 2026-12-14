@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Sora", sans-serif;
+  --color-brand: #023E8A;
+  --color-brand-hover: #022F6B;
+  --color-brand-active: #012454;
+  --color-brand-soft: #EBF3FE;
+  --color-canvas: #F4F6F9;
+}
+
+@layer base {
+  body {
+    background-color: #F4F6F9;
+    color: #0F172A;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.surface-card {
+  @apply bg-white border border-slate-200 rounded-xl shadow-none;
+}
