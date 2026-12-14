@@ -8,12 +8,14 @@ use App\Enums\GroupStatus;
 use App\Enums\InviteStatus;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
+use App\Exceptions\BusinessException;
 use App\Models\Group;
 use App\Models\Order;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\Group\GroupLifecycleService;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -31,13 +33,35 @@ class CheckoutService
      */
     public function requestGroupAndCheckout(User $user, array $dto): Order
     {
-        return DB::transaction(function () use ($user, $dto) {
-            $plan = Plan::with('product')->findOrFail($dto['plan_id']);
-            $group = $this->groupLifecycleService->requestNewGroup($user, $plan);
+        if (!empty($dto['idempotency_key'])) {
+            $existing = $this->resolveExistingIdempotentOrder($user, (string) $dto['idempotency_key'], $dto, true);
+            if ($existing !== null) {
+                return $existing;
+            }
+        }
 
-            $dto['group_id'] = $group->id;
-            return $this->processAtomicCheckout($user, $dto);
-        });
+        try {
+            return DB::transaction(function () use ($user, $dto) {
+                $plan = Plan::with('product')->findOrFail($dto['plan_id']);
+                $group = $this->groupLifecycleService->requestNewGroup($user, $plan);
+
+                $dto['group_id'] = $group->id;
+                return $this->processAtomicCheckout($user, $dto, true);
+            });
+        } catch (UniqueConstraintViolationException|QueryException $e) {
+            if ($this->isUniqueConstraintViolation($e) && !empty($dto['idempotency_key'])) {
+                $existing = $this->resolveExistingIdempotentOrder($user, (string) $dto['idempotency_key'], $dto, true);
+                if ($existing !== null) {
+                    return $existing;
+                }
+            }
+
+            if ($this->isUniqueConstraintViolation($e)) {
+                throw new ConflictHttpException('Anda sudah memiliki pesanan aktif pada grup ini.');
+            }
+
+            throw $e;
+        }
     }
 
     /**
@@ -46,23 +70,130 @@ class CheckoutService
     public function checkout(User $user, array $dto): Order
     {
         if (!empty($dto['idempotency_key'])) {
-            $existing = Order::where('idempotency_key', $dto['idempotency_key'])->first();
-            if ($existing) {
+            $existing = $this->resolveExistingIdempotentOrder($user, (string) $dto['idempotency_key'], $dto, false);
+            if ($existing !== null) {
                 return $existing;
             }
         }
 
-        return DB::transaction(function () use ($user, $dto) {
-            return $this->processAtomicCheckout($user, $dto);
-        });
+        try {
+            return DB::transaction(function () use ($user, $dto) {
+                return $this->processAtomicCheckout($user, $dto, false);
+            });
+        } catch (UniqueConstraintViolationException|QueryException $e) {
+            if ($this->isUniqueConstraintViolation($e) && !empty($dto['idempotency_key'])) {
+                $existing = $this->resolveExistingIdempotentOrder($user, (string) $dto['idempotency_key'], $dto, false);
+                if ($existing !== null) {
+                    return $existing;
+                }
+            }
+
+            if ($this->isUniqueConstraintViolation($e)) {
+                throw new ConflictHttpException('Anda sudah memiliki pesanan aktif pada grup ini.');
+            }
+
+            throw $e;
+        }
     }
 
-    protected function processAtomicCheckout(User $user, array $dto): Order
+    protected function resolveExistingIdempotentOrder(User $user, string $idempotencyKey, array $dto, bool $isGroupRequest): ?Order
+    {
+        $existing = Order::with('group')
+            ->where('idempotency_key', $idempotencyKey)
+            ->first();
+
+        if (! $existing) {
+            return null;
+        }
+
+        // SEC-01: Larang keras kebocoran order lintas akun; pesan generik tanpa detail pemilik/order lain
+        if ((int) $existing->user_id !== (int) $user->id) {
+            throw new BusinessException(
+                'Idempotency key sudah digunakan dan tidak dapat dipakai ulang.',
+                409,
+                'IDEMPOTENCY_KEY_CONFLICT'
+            );
+        }
+
+        // SEC-01: Validasi kesesuaian payload untuk pemilik yang sama
+        $existingMethod = $existing->payment_method instanceof PaymentMethod
+            ? $existing->payment_method->value
+            : (string) $existing->payment_method;
+
+        if ($existingMethod !== (string) ($dto['payment_method'] ?? '')) {
+            throw new BusinessException(
+                'Idempotency key sudah digunakan dengan parameter pesanan yang berbeda.',
+                409,
+                'IDEMPOTENCY_PAYLOAD_MISMATCH'
+            );
+        }
+
+        if ($isGroupRequest) {
+            if ((int) ($existing->group?->plan_id ?? 0) !== (int) ($dto['plan_id'] ?? 0)) {
+                throw new BusinessException(
+                    'Idempotency key sudah digunakan dengan parameter pesanan yang berbeda.',
+                    409,
+                    'IDEMPOTENCY_PAYLOAD_MISMATCH'
+                );
+            }
+        } else {
+            if ((int) $existing->group_id !== (int) ($dto['group_id'] ?? 0)) {
+                throw new BusinessException(
+                    'Idempotency key sudah digunakan dengan parameter pesanan yang berbeda.',
+                    409,
+                    'IDEMPOTENCY_PAYLOAD_MISMATCH'
+                );
+            }
+
+            if (isset($dto['plan_id']) && (int) ($existing->group?->plan_id ?? 0) !== (int) $dto['plan_id']) {
+                throw new BusinessException(
+                    'Idempotency key sudah digunakan dengan parameter pesanan yang berbeda.',
+                    409,
+                    'IDEMPOTENCY_PAYLOAD_MISMATCH'
+                );
+            }
+        }
+
+        if ($existing->group?->access_type_snapshot === AccessType::INVITE) {
+            $existingEmail = strtolower(trim((string) ($existing->invite_email ?? '')));
+            $requestEmail = strtolower(trim((string) ($dto['invite_email'] ?? '')));
+
+            if ($existingEmail !== $requestEmail) {
+                throw new BusinessException(
+                    'Idempotency key sudah digunakan dengan parameter pesanan yang berbeda.',
+                    409,
+                    'IDEMPOTENCY_PAYLOAD_MISMATCH'
+                );
+            }
+        }
+
+        return $existing->fresh(['group']);
+    }
+
+    protected function isUniqueConstraintViolation(QueryException $e): bool
+    {
+        $driverCode = $e->errorInfo[1] ?? null;
+
+        return $e instanceof UniqueConstraintViolationException
+            || $driverCode === 1062
+            || $driverCode === 19
+            || (string) $e->getCode() === '23000';
+    }
+
+    protected function processAtomicCheckout(User $user, array $dto, bool $isGroupRequest = false): Order
     {
         $now = now()->utc();
 
         // 1. WAJIB KUNCI BARIS GROUP TERLEBIH DAHULU (Pessimistic Lock)
         $group = Group::where('id', $dto['group_id'])->lockForUpdate()->firstOrFail();
+
+        // 1b. Re-check idempotency setelah lock diperoleh untuk mencegah race condition antar request paralel
+        if (!empty($dto['idempotency_key'])) {
+            $existing = $this->resolveExistingIdempotentOrder($user, (string) $dto['idempotency_key'], $dto, $isGroupRequest);
+            if ($existing !== null) {
+                return $existing;
+            }
+        }
 
         // 2. Validasi Status Grup & Kepemilikan DRAFT
         if ($group->status === GroupStatus::DRAFT) {
@@ -121,28 +252,21 @@ class CheckoutService
             $holdExpiresAt = null;
         }
 
-        // 6. Simpan Order (Menangkap duplicate active_slot_key -> 409 Conflict)
-        try {
-            $order = Order::create([
-                'order_code' => $this->generateOrderCode($now),
-                'group_id' => $group->id,
-                'user_id' => $user->id,
-                'status' => $orderStatus,
-                'payment_method' => $paymentMethod,
-                'price_snapshot' => $price,
-                'idempotency_key' => $dto['idempotency_key'] ?? (string) Str::uuid(),
-                'hold_expires_at' => $holdExpiresAt,
-                'invite_email' => $group->access_type_snapshot === AccessType::INVITE ? $dto['invite_email'] : null,
-                'invite_status' => $group->access_type_snapshot === AccessType::INVITE ? InviteStatus::PENDING : null,
-                'terms_accepted_at' => $now,
-                'paid_at' => $paidAt,
-            ]);
-        } catch (QueryException $e) {
-            if (($e->errorInfo[1] ?? null) === 1062) {
-                throw new ConflictHttpException('Anda sudah memiliki pesanan aktif pada grup ini.');
-            }
-            throw $e;
-        }
+        // 6. Simpan Order (Menangkap duplicate idempotency_key / active_slot_key di outer handler)
+        $order = Order::create([
+            'order_code' => $this->generateOrderCode($now),
+            'group_id' => $group->id,
+            'user_id' => $user->id,
+            'status' => $orderStatus,
+            'payment_method' => $paymentMethod,
+            'price_snapshot' => $price,
+            'idempotency_key' => $dto['idempotency_key'] ?? (string) Str::uuid(),
+            'hold_expires_at' => $holdExpiresAt,
+            'invite_email' => $group->access_type_snapshot === AccessType::INVITE ? $dto['invite_email'] : null,
+            'invite_status' => $group->access_type_snapshot === AccessType::INVITE ? InviteStatus::PENDING : null,
+            'terms_accepted_at' => $now,
+            'paid_at' => $paidAt,
+        ]);
 
         // 7. Eksekusi Debit Ledger & Transisi Status Grup jika langsung PAID via WALLET
         if ($paymentMethod === PaymentMethod::WALLET) {
@@ -202,8 +326,29 @@ class CheckoutService
             $group = Group::where('id', $order->group_id)->lockForUpdate()->firstOrFail();
             $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
-            if (!in_array($lockedOrder->status, [OrderStatus::AWAITING_PAYMENT, OrderStatus::REVISION_REQUIRED])) {
+            if ((int) $lockedOrder->user_id !== (int) $user->id) {
+                throw new HttpException(403, 'Anda tidak memiliki akses ke pesanan ini.');
+            }
+
+            // SEC-02B: Pastikan grup masih menerima pembayaran (bukan terminal / CLOSING / sudah lewat deadline)
+            if ($group->status === GroupStatus::DRAFT) {
+                if ((int) $group->creator_user_id !== (int) $user->id) {
+                    throw new HttpException(403, 'Grup DRAFT hanya dapat diakses oleh pembuatnya.');
+                }
+            } elseif ($group->status === GroupStatus::OPEN) {
+                if ($group->expires_at && $group->expires_at->lte($now)) {
+                    throw new HttpException(422, 'Batas waktu pengumpulan peserta grup ini telah berakhir.');
+                }
+            } else {
+                throw new HttpException(422, 'Status grup sudah tidak menerima perubahan metode pembayaran.');
+            }
+
+            if (!in_array($lockedOrder->status, [OrderStatus::AWAITING_PAYMENT, OrderStatus::REVISION_REQUIRED], true)) {
                 throw new HttpException(422, 'Metode pembayaran hanya dapat diubah saat menunggu pembayaran atau revisi.');
+            }
+
+            if ($lockedOrder->payment_method === PaymentMethod::WALLET) {
+                throw new HttpException(422, 'Pesanan ini sudah menggunakan metode pembayaran saldo dompet.');
             }
 
             if ($lockedOrder->status === OrderStatus::AWAITING_PAYMENT && $lockedOrder->hold_expires_at?->lte($now)) {

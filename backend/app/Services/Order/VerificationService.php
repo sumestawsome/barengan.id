@@ -32,6 +32,11 @@ class VerificationService
     public function uploadOrderProof(Order $order, User $user, UploadedFile $file, float $amountDeclared): PaymentProof
     {
         return DB::transaction(function () use ($order, $user, $file, $amountDeclared) {
+            $now = now('UTC');
+
+            /** @var Group $lockedGroup */
+            $lockedGroup = Group::where('id', $order->group_id)->lockForUpdate()->firstOrFail();
+
             /** @var Order $lockedOrder */
             $lockedOrder = Order::with('group')->where('id', $order->id)->lockForUpdate()->firstOrFail();
 
@@ -39,16 +44,24 @@ class VerificationService
                 throw new BusinessException('Anda tidak berhak mengunggah bukti untuk pesanan ini.', 403);
             }
 
+            // SEC-02A: Pastikan grup masih menerima unggahan bukti pembayaran
+            if (!in_array($lockedGroup->status, [GroupStatus::DRAFT, GroupStatus::OPEN], true)) {
+                throw new BusinessException('Grup tidak lagi menerima unggahan bukti pembayaran.', 422);
+            }
+
+            if ($lockedGroup->status === GroupStatus::OPEN && $lockedGroup->expires_at && $lockedGroup->expires_at->lte($now)) {
+                throw new BusinessException('Batas waktu pengumpulan peserta grup ini telah berakhir.', 422);
+            }
+
             if (!in_array($lockedOrder->status, [OrderStatus::AWAITING_PAYMENT, OrderStatus::REVISION_REQUIRED], true)) {
                 throw new BusinessException('Status pesanan tidak valid untuk mengunggah bukti pembayaran.', 422);
             }
 
             // Lazy deadline evaluation
-            $now = now('UTC');
-            if ($lockedOrder->status === OrderStatus::AWAITING_PAYMENT && $lockedOrder->hold_expires_at && $now->greaterThan($lockedOrder->hold_expires_at)) {
+            if ($lockedOrder->status === OrderStatus::AWAITING_PAYMENT && $lockedOrder->hold_expires_at && $now->greaterThanOrEqualTo($lockedOrder->hold_expires_at)) {
                 throw new BusinessException('Batas waktu pembayaran telah habis.', 422);
             }
-            if ($lockedOrder->status === OrderStatus::REVISION_REQUIRED && $lockedOrder->revision_expires_at && $now->greaterThan($lockedOrder->revision_expires_at)) {
+            if ($lockedOrder->status === OrderStatus::REVISION_REQUIRED && $lockedOrder->revision_expires_at && $now->greaterThanOrEqualTo($lockedOrder->revision_expires_at)) {
                 throw new BusinessException('Batas waktu revisi pembayaran (2 jam) telah habis.', 422);
             }
 
@@ -105,6 +118,11 @@ class VerificationService
                     );
                 }
 
+                // SEC-02A: Order terminal atau non-antrean tidak boleh dihidupkan/dimutasi ulang
+                if ($lockedOrder->status !== OrderStatus::PENDING_VERIFICATION) {
+                    throw new BusinessException('Status pesanan sudah final atau tidak berada dalam antrean verifikasi.', 422);
+                }
+
                 $action = strtolower($payload['action']); // 'approve' atau 'reject'
                 $amountReceived = isset($payload['amount_received']) ? (float) $payload['amount_received'] : 0.0;
                 $oldOrderState = $lockedOrder->toArray();
@@ -141,16 +159,55 @@ class VerificationService
         float $amountReceived,
         array $oldOrderState
     ): array {
+        $now = now('UTC');
         $price = (float) $order->price_snapshot;
         if ($amountReceived < $price) {
             throw new BusinessException('Nominal diterima kurang dari harga tagihan. Gunakan opsi Reject untuk kurang bayar.', 422);
+        }
+
+        // SEC-02A: Grup yang sudah penuh (WAITING_CREDENTIALS) atau ACTIVE tidak dapat menerima approve baru
+        if (in_array($group->status, [GroupStatus::WAITING_CREDENTIALS, GroupStatus::ACTIVE], true)) {
+            throw new BusinessException('Grup sudah penuh atau aktif dan tidak dapat menerima verifikasi pembayaran baru.', 422);
+        }
+
+        // SEC-02A: Jika scheduler terlambat saat grup OPEN melewati expires_at, evaluasi formula CLOSING vs EXPIRED di dalam lock
+        if ($group->status === GroupStatus::OPEN && $group->expires_at && $group->expires_at->lte($now)) {
+            $committedCount = $group->orders()
+                ->whereIn('status', [OrderStatus::PAID, OrderStatus::PENDING_VERIFICATION])
+                ->count();
+
+            if ($committedCount >= $group->capacity_snapshot) {
+                $graceSeconds = (int) round((float) config('barengan.closing_grace_hours', 12) * 3600);
+                $graceEndsAt = $group->expires_at->copy()->addSeconds($graceSeconds);
+
+                $group->update([
+                    'status' => GroupStatus::CLOSING,
+                    'grace_ends_at' => $graceEndsAt,
+                ]);
+                $group->refresh();
+            } else {
+                $group->update([
+                    'status' => GroupStatus::EXPIRED,
+                    'cancel_reason' => 'Kuota grup tidak terpenuhi hingga batas waktu pengumpulan.',
+                ]);
+                $group->refresh();
+            }
+        }
+
+        // SEC-02A: Tolak approve pada CLOSING apabila grace_ends_at sudah terlewati (scheduler terlambat)
+        if ($group->status === GroupStatus::CLOSING && $group->grace_ends_at && $group->grace_ends_at->lte($now)) {
+            throw new BusinessException(
+                'Masa tenggang verifikasi CLOSING telah berakhir.',
+                422,
+                'CLOSING_GRACE_EXPIRED'
+            );
         }
 
         $proof->update([
             'status' => PaymentProofStatus::APPROVED,
             'amount_received' => $amountReceived,
             'reviewed_by' => $admin->id,
-            'reviewed_at' => now('UTC'),
+            'reviewed_at' => $now,
         ]);
 
         // Kasus A: Grup sudah terlanjur EXPIRED / CANCELLED / final saat bukti di-approve
@@ -264,12 +321,20 @@ class VerificationService
             );
         }
 
+        $now = now('UTC');
         $newRejectionCount = $order->rejection_count + 1;
 
-        // Penolakan final jika grup sudah CLOSING atau sudah 3x ditolak (rejection_count sebelumnya >= 2)
-        if ($group->status === GroupStatus::CLOSING || $order->rejection_count >= 2) {
+        // SEC-02A: Penolakan final jika grup bukan DRAFT/OPEN aktif (termasuk CLOSING, EXPIRED, CANCELLED, COMPLETED, WAITING_CREDENTIALS, ACTIVE),
+        // atau grup OPEN sudah melewati expires_at, atau sudah 3x ditolak (rejection_count sebelumnya >= 2).
+        // Grup terminal tidak pernah dihidupkan kembali ke REVISION_REQUIRED.
+        $isGroupTerminalOrClosedForRevision = !in_array($group->status, [GroupStatus::DRAFT, GroupStatus::OPEN], true)
+            || ($group->status === GroupStatus::OPEN && $group->expires_at && $group->expires_at->lte($now));
+
+        if ($isGroupTerminalOrClosedForRevision || $order->rejection_count >= 2) {
             $order->update([
                 'status' => OrderStatus::CANCELLED,
+                'hold_expires_at' => null,
+                'revision_expires_at' => null,
                 'rejection_count' => $newRejectionCount,
                 'cancel_reason' => "Ditolak final: {$note}",
             ]);

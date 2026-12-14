@@ -35,16 +35,30 @@ class CredentialService
         ?string $notes = null,
         ?string $ipAddress = null
     ): Credential {
-        if ($group->access_type_snapshot !== AccessType::SHARED_LOGIN) {
-            throw new BusinessException('Grup ini bertipe INVITE, tidak menggunakan kredensial login bersama.', 422);
-        }
-
-        if (!in_array($group->status, [GroupStatus::WAITING_CREDENTIALS, GroupStatus::ACTIVE], true)) {
-            throw new BusinessException('Kredensial hanya dapat diisi saat grup WAITING_CREDENTIALS atau ACTIVE.', 422);
-        }
-
         return DB::transaction(function () use ($group, $admin, $email, $plainPassword, $orderProfileLabels, $notes, $ipAddress) {
+            $now = now()->utc();
             $lockedGroup = Group::whereKey($group->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedGroup->access_type_snapshot !== AccessType::SHARED_LOGIN) {
+                throw new BusinessException('Grup ini bertipe INVITE, tidak menggunakan kredensial login bersama.', 422);
+            }
+
+            if (!in_array($lockedGroup->status, [GroupStatus::WAITING_CREDENTIALS, GroupStatus::ACTIVE], true)) {
+                throw new BusinessException('Kredensial hanya dapat diisi saat grup WAITING_CREDENTIALS atau ACTIVE.', 422);
+            }
+
+            if (
+                $lockedGroup->status === GroupStatus::WAITING_CREDENTIALS
+                && $lockedGroup->credential_due_at
+                && $lockedGroup->credential_due_at->lte($now)
+            ) {
+                throw new BusinessException(
+                    'Batas SLA penyediaan kredensial (48 jam) telah terlewati.',
+                    422,
+                    'CREDENTIAL_SLA_EXPIRED'
+                );
+            }
+
             $existing = Credential::where('group_id', $lockedGroup->id)->lockForUpdate()->first();
 
             $isRotation = $existing !== null;
@@ -96,18 +110,35 @@ class CredentialService
         InviteStatus $status,
         ?string $ipAddress = null
     ): Order {
-        $group = $order->group;
-
-        if ($group->access_type_snapshot !== AccessType::INVITE) {
-            throw new BusinessException('Order ini bukan bertipe INVITE.', 422);
-        }
-
-        if (!in_array($order->status, [OrderStatus::PAID, OrderStatus::ACTIVE], true)) {
-            throw new BusinessException('Status undangan hanya bisa diubah untuk order PAID atau ACTIVE.', 422);
-        }
-
         return DB::transaction(function () use ($order, $admin, $status, $ipAddress) {
+            $now = now()->utc();
+            $lockedGroup = Group::whereKey($order->group_id)->lockForUpdate()->firstOrFail();
             $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedGroup->access_type_snapshot !== AccessType::INVITE) {
+                throw new BusinessException('Order ini bukan bertipe INVITE.', 422);
+            }
+
+            if (!in_array($lockedGroup->status, [GroupStatus::WAITING_CREDENTIALS, GroupStatus::ACTIVE], true)) {
+                throw new BusinessException('Status undangan hanya bisa diubah saat grup WAITING_CREDENTIALS atau ACTIVE.', 422);
+            }
+
+            if (
+                $lockedGroup->status === GroupStatus::WAITING_CREDENTIALS
+                && $lockedGroup->credential_due_at
+                && $lockedGroup->credential_due_at->lte($now)
+            ) {
+                throw new BusinessException(
+                    'Batas SLA penyediaan kredensial (48 jam) telah terlewati.',
+                    422,
+                    'CREDENTIAL_SLA_EXPIRED'
+                );
+            }
+
+            if (!in_array($lockedOrder->status, [OrderStatus::PAID, OrderStatus::ACTIVE], true)) {
+                throw new BusinessException('Status undangan hanya bisa diubah untuk order PAID atau ACTIVE.', 422);
+            }
+
             $oldStatus = $lockedOrder->invite_status?->value;
 
             $lockedOrder->update([
@@ -135,10 +166,30 @@ class CredentialService
     public function activateGroup(Group $group, User $admin, ?string $ipAddress = null): Group
     {
         return DB::transaction(function () use ($group, $admin, $ipAddress) {
+            $now = now()->utc();
             $lockedGroup = Group::whereKey($group->id)->lockForUpdate()->firstOrFail();
 
             if ($lockedGroup->status !== GroupStatus::WAITING_CREDENTIALS) {
                 throw new BusinessException('Hanya grup berstatus WAITING_CREDENTIALS yang dapat diaktivasi.', 422);
+            }
+
+            // SEC-02C: Cegah aktivasi setelah credential_due_at terlewati meski scheduler terlambat
+            if ($lockedGroup->credential_due_at && $lockedGroup->credential_due_at->lte($now)) {
+                throw new BusinessException(
+                    'Batas SLA penyediaan kredensial (48 jam) telah terlewati. Grup tidak dapat diaktivasi.',
+                    422,
+                    'CREDENTIAL_SLA_EXPIRED'
+                );
+            }
+
+            // Kunci seluruh order PAID pada grup ini agar tidak berbenturan dengan proses refund/pembatalan
+            $paidOrdersCount = Order::where('group_id', $lockedGroup->id)
+                ->where('status', OrderStatus::PAID)
+                ->lockForUpdate()
+                ->count();
+
+            if ($paidOrdersCount < $lockedGroup->capacity_snapshot) {
+                throw new BusinessException('Jumlah pesanan lunas (PAID) tidak memenuhi kapasitas grup untuk aktivasi.', 422);
             }
 
             if ($lockedGroup->access_type_snapshot === AccessType::SHARED_LOGIN) {
@@ -173,7 +224,6 @@ class CredentialService
                 }
             }
 
-            $now = now()->utc();
             $endsAt = $now->copy()->addDays($lockedGroup->duration_days_snapshot);
 
             $lockedGroup->update([
@@ -270,12 +320,13 @@ class CredentialService
      */
     public function cancelGroup(Group $group, User $admin, string $reason, ?string $ipAddress = null): Group
     {
-        if (in_array($group->status, [GroupStatus::COMPLETED, GroupStatus::EXPIRED, GroupStatus::CANCELLED], true)) {
-            throw new BusinessException('Grup sudah berada pada status final.', 422);
-        }
-
         return DB::transaction(function () use ($group, $admin, $reason, $ipAddress) {
             $lockedGroup = Group::whereKey($group->id)->lockForUpdate()->firstOrFail();
+
+            if (in_array($lockedGroup->status, [GroupStatus::COMPLETED, GroupStatus::EXPIRED, GroupStatus::CANCELLED], true)) {
+                throw new BusinessException('Grup sudah berada pada status final.', 422);
+            }
+
             $oldStatus = $lockedGroup->status->value;
 
             $lockedGroup->update([
