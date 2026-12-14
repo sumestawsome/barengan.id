@@ -4,32 +4,14 @@ namespace Tests\Feature\Auth;
 
 use App\Enums\UserRole;
 use App\Models\User;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $migrations = [
-            'database/migrations/0001_01_01_000000_create_users_table.php',
-            'database/migrations/0001_01_01_000001_create_cache_table.php',
-            'database/migrations/2026_11_27_123123_create_personal_access_tokens_table.php',
-            'database/migrations/2026_12_01_000001_create_audit_logs_table.php',
-            'database/migrations/2026_12_01_000002_create_categories_table.php',
-            'database/migrations/2026_12_01_000003_create_products_table.php',
-            'database/migrations/2026_12_01_000004_create_plans_table.php',
-            'database/migrations/2026_12_01_000012_create_complaints_table.php',
-        ];
-
-        foreach ($migrations as $path) {
-            Artisan::call('migrate', ['--path' => $path, '--realpath' => false]);
-        }
-    }
+    use RefreshDatabase;
 
     public function test_user_can_register_and_role_is_forced_to_customer(): void
     {

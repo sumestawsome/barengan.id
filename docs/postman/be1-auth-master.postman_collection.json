@@ -1,14 +1,13 @@
-﻿{
+{
   "info": {
     "_postman_id": "b1a7e8f0-1234-4b5c-9d0e-be1authmaster",
     "name": "Barengan.id - BE-1 Auth, Catalog & Admin Master",
-    "description": "Koleksi lengkap endpoint BE-1 dengan contoh saved response (200/201, 403, 422) untuk integrasi Frontend dan demo.",
+    "description": "Koleksi final endpoint BE-1 dengan variabel {{base_url}} dan {{token}} serta contoh saved response (200/201, 403, 422) siap demo.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "base_url", "value": "http://127.0.0.1:8000/api/v1" },
-    { "key": "admin_token", "value": "" },
-    { "key": "customer_token", "value": "" }
+    { "key": "token", "value": "" }
   ],
   "item": [
     {
@@ -16,6 +15,20 @@
       "item": [
         {
           "name": "Register Customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('token', res.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Accept", "value": "application/json" }],
@@ -44,7 +57,21 @@
           ]
         },
         {
-          "name": "Login",
+          "name": "Login (Admin / Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('token', res.data.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Accept", "value": "application/json" }],
@@ -78,7 +105,7 @@
             "method": "GET",
             "header": [
               { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "url": "{{base_url}}/auth/me"
           },
@@ -98,7 +125,7 @@
             "method": "POST",
             "header": [
               { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "url": "{{base_url}}/auth/logout"
           },
@@ -130,7 +157,7 @@
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar kategori berhasil dimuat.\",\n  \"data\": [\n    { \"id\": 1, \"name\": \"Desain & Kreatif\", \"slug\": \"desain-kreatif\", \"published_products_count\": 2 }\n  ],\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar kategori berhasil diambil.\",\n  \"data\": [\n    { \"id\": 1, \"name\": \"Desain & Kreatif\", \"slug\": \"desain-kreatif\", \"published_products_count\": 2 }\n  ],\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
             }
           ]
         },
@@ -147,7 +174,7 @@
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar produk berhasil dimuat.\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Canva Pro Team\",\n      \"slug\": \"canva-pro-team\",\n      \"publish_status\": \"PUBLISHED\"\n    }\n  ],\n  \"meta\": { \"current_page\": 1, \"last_page\": 1, \"per_page\": 12, \"total\": 1 },\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar produk berhasil diambil.\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Canva Pro Team\",\n      \"slug\": \"canva-pro-team\",\n      \"publish_status\": \"PUBLISHED\"\n    }\n  ],\n  \"meta\": { \"current_page\": 1, \"last_page\": 1, \"per_page\": 12, \"total\": 1 },\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
             }
           ]
         },
@@ -164,12 +191,12 @@
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Detail produk berhasil dimuat.\",\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Canva Pro Team\",\n    \"slug\": \"canva-pro-team\",\n    \"plans\": [],\n    \"faqs\": []\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Detail produk berhasil diambil.\",\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Canva Pro Team\",\n    \"slug\": \"canva-pro-team\",\n    \"plans\": [],\n    \"faqs\": []\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
             }
           ]
         },
         {
-          "name": "Catalog Availability (AI & Polling)",
+          "name": "Catalog Availability (AI Chatbot & Polling)",
           "request": {
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
@@ -181,7 +208,7 @@
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Ketersediaan slot berhasil dimuat.\",\n  \"data\": [],\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Data ketersediaan katalog berhasil diambil.\",\n  \"data\": [],\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
             }
           ]
         },
@@ -198,7 +225,7 @@
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar FAQ berhasil dimuat.\",\n  \"data\": [],\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Daftar FAQ berhasil diambil.\",\n  \"data\": [],\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
             }
           ]
         }
@@ -213,7 +240,7 @@
             "method": "GET",
             "header": [
               { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "url": "{{base_url}}/complaints"
           },
@@ -240,7 +267,7 @@
             "method": "POST",
             "header": [
               { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "body": {
               "mode": "raw",
@@ -277,7 +304,7 @@
             "method": "GET",
             "header": [
               { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "url": "{{base_url}}/admin/dashboard"
           },
@@ -287,7 +314,7 @@
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Statistik dashboard admin dimuat.\",\n  \"data\": {\n    \"pending_order_proofs_count\": 2,\n    \"pending_topup_proofs_count\": 1,\n    \"closing_groups_count\": 1,\n    \"waiting_credentials_count\": 2,\n    \"sla_warning_groups_count\": 1,\n    \"open_complaints_count\": 1,\n    \"active_groups_count\": 4\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
+              "body": "{\n  \"status\": \"success\",\n  \"message\": \"Statistik dashboard admin dimuat.\",\n  \"data\": {\n    \"pending_proofs_count\": 2,\n    \"pending_topups_count\": 1,\n    \"closing_groups_count\": 1,\n    \"waiting_credentials_count\": 2,\n    \"sla_warning_groups_count\": 1,\n    \"open_complaints_count\": 1,\n    \"active_groups_count\": 4,\n    \"active_products_count\": 3,\n    \"total_revenue_posted\": \"150000.00\"\n  },\n  \"meta\": null,\n  \"server_time\": \"2026-12-01T06:00:00Z\"\n}"
             },
             {
               "name": "403 Forbidden - Customer Akses Admin",
@@ -304,7 +331,7 @@
             "method": "POST",
             "header": [
               { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "body": {
               "mode": "raw",
@@ -336,7 +363,7 @@
             "method": "POST",
             "header": [
               { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "body": {
               "mode": "formdata",
@@ -372,7 +399,7 @@
             "method": "POST",
             "header": [
               { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "body": {
               "mode": "formdata",
@@ -394,12 +421,12 @@
           ]
         },
         {
-          "name": "Plans - List & Create",
+          "name": "Plans - Create",
           "request": {
             "method": "POST",
             "header": [
               { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "body": {
               "mode": "raw",
@@ -431,7 +458,7 @@
             "method": "GET",
             "header": [
               { "key": "Accept", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+              { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "url": "{{base_url}}/admin/audit-logs"
           },
