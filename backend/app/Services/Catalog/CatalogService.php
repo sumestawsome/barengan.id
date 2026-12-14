@@ -44,6 +44,12 @@ class CatalogService
                     ->with([
                         'groups' => fn ($groupQuery) => $groupQuery
                             ->where('status', GroupStatus::OPEN)
+                            ->withCount([
+                                'orders as paid_orders_count' => fn ($orderQuery) => $orderQuery->whereIn('status', [
+                                    OrderStatus::PAID->value,
+                                    OrderStatus::ACTIVE->value,
+                                ]),
+                            ])
                             ->orderBy('expires_at'),
                     ]),
             ]);
@@ -98,6 +104,12 @@ class CatalogService
                     ->with([
                         'groups' => fn ($groupQuery) => $groupQuery
                             ->where('status', GroupStatus::OPEN)
+                            ->withCount([
+                                'orders as paid_orders_count' => fn ($orderQuery) => $orderQuery->whereIn('status', [
+                                    OrderStatus::PAID->value,
+                                    OrderStatus::ACTIVE->value,
+                                ]),
+                            ])
                             ->orderBy('expires_at'),
                     ]),
                 'faqs' => fn ($faqQuery) => $faqQuery
@@ -200,12 +212,14 @@ class CatalogService
             $plan->groups->each(function (Group $group) {
                 $usedSlots = $this->slotCounter->countUsedSlots((int) $group->id);
                 $remainingSlots = $this->slotCounter->remainingSlots($group);
-                $paidCount = $group->orders()
-                    ->whereIn('status', [
-                        OrderStatus::PAID->value,
-                        OrderStatus::ACTIVE->value,
-                    ])
-                    ->count();
+                $paidCount = isset($group->paid_orders_count)
+                    ? (int) $group->paid_orders_count
+                    : $group->orders()
+                        ->whereIn('status', [
+                            OrderStatus::PAID->value,
+                            OrderStatus::ACTIVE->value,
+                        ])
+                        ->count();
                 $lockedCount = max(0, $usedSlots - $paidCount);
 
                 $group->setAttribute('used_slots', $usedSlots);

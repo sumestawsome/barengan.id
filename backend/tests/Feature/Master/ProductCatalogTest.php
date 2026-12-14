@@ -3,11 +3,13 @@
 namespace Tests\Feature\Master;
 
 use App\Enums\AccessType;
+use App\Enums\GroupStatus;
 use App\Enums\ProductStatus;
 use App\Enums\UserRole;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Faq;
+use App\Models\Group;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\User;
@@ -55,6 +57,18 @@ class ProductCatalogTest extends TestCase
                 $table->timestamp('expires_at')->nullable();
                 $table->timestamp('full_at')->nullable();
                 $table->timestamp('credential_due_at')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (! Schema::hasTable('orders')) {
+            Schema::create('orders', function (Blueprint $table) {
+                $table->id();
+                $table->string('order_code')->nullable();
+                $table->foreignId('group_id')->constrained()->cascadeOnDelete();
+                $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+                $table->string('status')->default('AWAITING_PAYMENT');
+                $table->timestamp('hold_expires_at')->nullable();
                 $table->timestamps();
             });
         }
@@ -121,6 +135,90 @@ class ProductCatalogTest extends TestCase
             ->assertJsonPath('data.slug', 'canva-pro-team')
             ->assertJsonCount(1, 'data.plans')
             ->assertJsonCount(1, 'data.faqs');
+    }
+
+    public function test_public_catalog_availability_returns_published_slot_summary_for_ai_chatbot(): void
+    {
+        $category = Category::create([
+            'name' => 'Produktivitas',
+            'slug' => 'produktivitas',
+        ]);
+
+        Product::create([
+            'category_id' => $category->id,
+            'name' => 'Produk Draft Tersembunyi',
+            'slug' => 'produk-draft-tersembunyi',
+            'short_description' => 'Draft',
+            'description' => 'Draft',
+            'usage_guide' => 'Draft',
+            'publish_status' => ProductStatus::DRAFT,
+        ]);
+
+        $product = Product::create([
+            'category_id' => $category->id,
+            'name' => 'Notion Plus',
+            'slug' => 'notion-plus',
+            'short_description' => 'Workspace kolaborasi tim',
+            'description' => 'Patungan Notion Plus bulanan.',
+            'usage_guide' => 'Terima undangan via email.',
+            'publish_status' => ProductStatus::PUBLISHED,
+        ]);
+
+        $plan = Plan::create([
+            'product_id' => $product->id,
+            'name' => '1 Bulan',
+            'duration_days' => 30,
+            'capacity' => 5,
+            'price_per_slot' => 20000,
+            'open_duration_hours' => 72,
+            'access_type' => AccessType::INVITE,
+            'is_active' => true,
+        ]);
+
+        Group::create([
+            'code' => 'GRP-NOT-001',
+            'plan_id' => $plan->id,
+            'status' => GroupStatus::OPEN,
+            'price_snapshot' => 20000,
+            'capacity_snapshot' => 5,
+            'duration_days_snapshot' => 30,
+            'access_type_snapshot' => AccessType::INVITE->value,
+            'opened_at' => now()->utc(),
+            'expires_at' => now()->utc()->addHours(72),
+        ]);
+
+        $response = $this->getJson('/api/v1/public/catalog/availability');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.slug', 'notion-plus')
+            ->assertJsonPath('data.0.plans.0.open_groups_count', 1)
+            ->assertJsonPath('data.0.plans.0.total_remaining_slots', 5)
+            ->assertJsonStructure([
+                'status',
+                'message',
+                'data' => [
+                    [
+                        'id',
+                        'name',
+                        'slug',
+                        'category',
+                        'plans' => [
+                            [
+                                'id',
+                                'name',
+                                'price_per_slot',
+                                'open_groups_count',
+                                'total_remaining_slots',
+                                'open_groups',
+                            ],
+                        ],
+                    ],
+                ],
+                'meta',
+                'server_time',
+            ]);
     }
 
     public function test_admin_can_create_product_with_thumbnail_publish_and_record_audit_log(): void
