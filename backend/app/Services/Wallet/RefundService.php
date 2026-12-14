@@ -57,6 +57,18 @@ class RefundService
     {
         try {
             return DB::transaction(function () use ($order, $reason): bool {
+                // SEC-02C: Kunci Group sebelum Order (lock ordering konsisten dengan CredentialService::activateGroup)
+                // dan pastikan grup benar-benar berada pada status terminal EXPIRED / CANCELLED.
+                /** @var Group|null $lockedGroup */
+                $lockedGroup = Group::query()
+                    ->whereKey($order->group_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $lockedGroup || ! in_array($lockedGroup->status, [GroupStatus::EXPIRED, GroupStatus::CANCELLED], true)) {
+                    return false;
+                }
+
                 /** @var Order|null $lockedOrder */
                 $lockedOrder = Order::query()
                     ->whereKey($order->id)
@@ -67,8 +79,12 @@ class RefundService
                     return false;
                 }
 
-                // Pastikan status masih PAID atau ACTIVE sebelum di-refund
-                if (! in_array($lockedOrder->status, [OrderStatus::PAID, OrderStatus::ACTIVE], true)) {
+                // Pastikan status masih PAID (atau ACTIVE hanya jika grup CANCELLED) sebelum di-refund
+                $eligibleStatuses = $lockedGroup->status === GroupStatus::CANCELLED
+                    ? [OrderStatus::PAID, OrderStatus::ACTIVE]
+                    : [OrderStatus::PAID];
+
+                if (! in_array($lockedOrder->status, $eligibleStatuses, true)) {
                     return false;
                 }
 

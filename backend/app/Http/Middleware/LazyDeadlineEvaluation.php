@@ -7,6 +7,7 @@ use App\Enums\OrderStatus;
 use App\Enums\UserRole;
 use App\Models\Group;
 use App\Models\Order;
+use App\Models\PaymentProof;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Closure;
@@ -24,7 +25,7 @@ class LazyDeadlineEvaluation
 
         // 1. Evaluasi grup jika request menargetkan grup tertentu
         $groupId = $request->input('group_id') ?? $request->route('groupId') ?? null;
-        if (! $groupId && $request->routeIs('groups.show')) {
+        if (! $groupId && ($request->routeIs('groups.show') || $request->is('api/v1/admin/groups/*'))) {
             $groupId = $request->route('id');
         }
 
@@ -32,10 +33,15 @@ class LazyDeadlineEvaluation
             $this->evaluateGroup((int) $groupId, $now);
         }
 
-        // 2. Evaluasi order jika request menargetkan order tertentu
+        // 2. Evaluasi order jika request menargetkan order atau proof tertentu
         $orderId = $request->input('order_id') ?? $request->route('orderId') ?? null;
         if (! $orderId && ($request->routeIs('orders.*') || $request->routeIs('vault.orders.show') || $request->is('api/v1/orders/*'))) {
             $orderId = $request->route('id');
+        }
+        if (! $orderId && $request->route('proofId') && is_numeric($request->route('proofId'))) {
+            $orderId = PaymentProof::query()
+                ->whereKey((int) $request->route('proofId'))
+                ->value('order_id');
         }
 
         if ($orderId && is_numeric($orderId)) {
@@ -130,6 +136,11 @@ class LazyDeadlineEvaluation
                         'cancel_reason' => 'Masa tenggang verifikasi CLOSING habis dan kuota lunas belum terpenuhi.',
                     ]);
                 }
+            } elseif ($group->status === GroupStatus::WAITING_CREDENTIALS && $group->credential_due_at && $group->credential_due_at->lte($now)) {
+                $group->update([
+                    'status' => GroupStatus::CANCELLED,
+                    'cancel_reason' => 'Batas SLA penyediaan kredensial (48 jam) terlewati.',
+                ]);
             } elseif ($group->status === GroupStatus::ACTIVE && $group->ends_at && $group->ends_at->lte($now)) {
                 $group->update(['status' => GroupStatus::COMPLETED]);
                 Order::query()

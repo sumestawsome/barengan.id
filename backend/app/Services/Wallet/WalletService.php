@@ -148,98 +148,106 @@ class WalletService
         ?string $reason = null,
         ?float $amountReceived = null
     ): WalletTransaction {
-        return DB::transaction(function () use ($tx, $admin, $approve, $reason, $amountReceived) {
-            /** @var WalletTransaction $lockedTx */
-            $lockedTx = WalletTransaction::where('id', $tx->id)->lockForUpdate()->firstOrFail();
+        try {
+            return DB::transaction(function () use ($tx, $admin, $approve, $reason, $amountReceived) {
+                /** @var WalletTransaction $lockedTx */
+                $lockedTx = WalletTransaction::where('id', $tx->id)->lockForUpdate()->firstOrFail();
 
-            if ($lockedTx->user_id === $admin->id) {
+                if ($lockedTx->user_id === $admin->id) {
+                    throw new BusinessException('Admin dilarang memverifikasi top-up miliknya sendiri.', 403, 'SELF_APPROVE_FORBIDDEN');
+                }
+
+                if ($lockedTx->status !== WalletTransactionStatus::PENDING) {
+                    throw new BusinessException('Mutasi dompet sudah diproses (final) dan tidak dapat diubah lagi.', 422);
+                }
+
+                $proof = PaymentProof::where('wallet_transaction_id', $lockedTx->id)->lockForUpdate()->first();
+                $oldValues = $lockedTx->toArray();
+
+                if ($approve) {
+                    $creditedAmount = ($amountReceived !== null && $amountReceived > 0)
+                        ? $amountReceived
+                        : (float) $lockedTx->amount;
+
+                    /** @var User $lockedUser */
+                    $lockedUser = User::where('id', $lockedTx->user_id)->lockForUpdate()->firstOrFail();
+                    $newBalance = round((float) $lockedUser->balance + $creditedAmount, 2);
+
+                    $lockedUser->balance = $newBalance;
+                    $lockedUser->save();
+
+                    $lockedTx->update([
+                        'amount' => $creditedAmount,
+                        'status' => WalletTransactionStatus::POSTED,
+                        'balance_after' => $newBalance,
+                        'verified_by' => $admin->id,
+                        'verified_at' => now('UTC'),
+                    ]);
+
+                    if ($proof) {
+                        $proof->update([
+                            'status' => PaymentProofStatus::APPROVED,
+                            'amount_received' => $creditedAmount,
+                            'reviewed_by' => $admin->id,
+                            'reviewed_at' => now('UTC'),
+                        ]);
+                    }
+
+                    $this->auditLogger->log(
+                        $admin->id,
+                        'APPROVE_TOPUP',
+                        'wallet',
+                        (string) $lockedTx->id,
+                        $oldValues,
+                        $lockedTx->fresh()->toArray(),
+                        'Top-up saldo disetujui.'
+                    );
+                } else {
+                    $lockedTx->update([
+                        'status' => WalletTransactionStatus::REJECTED,
+                        'note' => $reason ? "Ditolak: {$reason}" : $lockedTx->note,
+                        'verified_by' => $admin->id,
+                        'verified_at' => now('UTC'),
+                    ]);
+
+                    if ($proof) {
+                        $proof->update([
+                            'status' => PaymentProofStatus::REJECTED,
+                            'amount_received' => $amountReceived,
+                            'rejection_reason' => $reason ?? 'Bukti top-up tidak valid.',
+                            'reviewed_by' => $admin->id,
+                            'reviewed_at' => now('UTC'),
+                        ]);
+                    }
+
+                    $this->auditLogger->log(
+                        $admin->id,
+                        'REJECT_TOPUP',
+                        'wallet',
+                        (string) $lockedTx->id,
+                        $oldValues,
+                        $lockedTx->fresh()->toArray(),
+                        $reason ?? 'Top-up ditolak oleh admin.'
+                    );
+                }
+
+                return $lockedTx->fresh();
+            });
+        } catch (BusinessException $e) {
+            if ($e->getErrorCode() === 'SELF_APPROVE_FORBIDDEN') {
+                // SEC-03: Catat audit log di luar transaksi agar tetap persisten setelah rollback 403
                 $this->auditLogger->log(
                     $admin->id,
                     'SELF_APPROVE_BLOCKED',
                     'wallet',
-                    (string) $lockedTx->id,
+                    (string) $tx->id,
                     null,
                     null,
                     'Admin mencoba memverifikasi top-up miliknya sendiri.'
                 );
-                throw new BusinessException('Admin dilarang memverifikasi top-up miliknya sendiri.', 403, 'SELF_APPROVE_FORBIDDEN');
             }
 
-            if ($lockedTx->status !== WalletTransactionStatus::PENDING) {
-                throw new BusinessException('Mutasi dompet sudah diproses (final) dan tidak dapat diubah lagi.', 422);
-            }
-
-            $proof = PaymentProof::where('wallet_transaction_id', $lockedTx->id)->lockForUpdate()->first();
-            $oldValues = $lockedTx->toArray();
-
-            if ($approve) {
-                $creditedAmount = ($amountReceived !== null && $amountReceived > 0)
-                    ? $amountReceived
-                    : (float) $lockedTx->amount;
-
-                /** @var User $lockedUser */
-                $lockedUser = User::where('id', $lockedTx->user_id)->lockForUpdate()->firstOrFail();
-                $newBalance = round((float) $lockedUser->balance + $creditedAmount, 2);
-
-                $lockedUser->balance = $newBalance;
-                $lockedUser->save();
-
-                $lockedTx->update([
-                    'amount' => $creditedAmount,
-                    'status' => WalletTransactionStatus::POSTED,
-                    'balance_after' => $newBalance,
-                    'verified_by' => $admin->id,
-                    'verified_at' => now('UTC'),
-                ]);
-
-                if ($proof) {
-                    $proof->update([
-                        'status' => PaymentProofStatus::APPROVED,
-                        'amount_received' => $creditedAmount,
-                        'reviewed_by' => $admin->id,
-                        'reviewed_at' => now('UTC'),
-                    ]);
-                }
-
-                $this->auditLogger->log(
-                    $admin->id,
-                    'APPROVE_TOPUP',
-                    'wallet',
-                    (string) $lockedTx->id,
-                    $oldValues,
-                    $lockedTx->fresh()->toArray(),
-                    'Top-up saldo disetujui.'
-                );
-            } else {
-                $lockedTx->update([
-                    'status' => WalletTransactionStatus::REJECTED,
-                    'note' => $reason ? "Ditolak: {$reason}" : $lockedTx->note,
-                    'verified_by' => $admin->id,
-                    'verified_at' => now('UTC'),
-                ]);
-
-                if ($proof) {
-                    $proof->update([
-                        'status' => PaymentProofStatus::REJECTED,
-                        'amount_received' => $amountReceived,
-                        'rejection_reason' => $reason ?? 'Bukti top-up tidak valid.',
-                        'reviewed_by' => $admin->id,
-                        'reviewed_at' => now('UTC'),
-                    ]);
-                }
-
-                $this->auditLogger->log(
-                    $admin->id,
-                    'REJECT_TOPUP',
-                    'wallet',
-                    (string) $lockedTx->id,
-                    $oldValues,
-                    $lockedTx->fresh()->toArray(),
-                    $reason ?? 'Top-up ditolak oleh admin.'
-                );
-            }
-
-            return $lockedTx->fresh();
-        });
+            throw $e;
+        }
     }
 }
