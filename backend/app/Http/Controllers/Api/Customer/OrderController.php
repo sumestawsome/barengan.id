@@ -2,15 +2,91 @@
 
 namespace App\Http\Controllers\Api\Customer;
 
+use App\Contracts\SlotCounter;
+use App\Enums\GroupStatus;
+use App\Enums\OrderStatus;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\Group;
 use App\Models\Order;
 use App\Services\Order\CheckoutService;
+use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class OrderController extends Controller
 {
-    public function __construct(protected CheckoutService $checkoutService) {}
+    public function __construct(
+        protected CheckoutService $checkoutService,
+        protected SlotCounter $slotCounter
+    ) {}
+
+    /**
+     * GET /api/v1/groups/{id} — BL-04: Progres kuota grup (aman, tanpa bocoran bukti bayar/kredensial/PII).
+     */
+    public function showGroup(Request $request, int $id): JsonResponse
+    {
+        $group = Group::with(['plan.product.category'])->findOrFail($id);
+
+        if ($group->status === GroupStatus::DRAFT) {
+            $user = $request->user('sanctum');
+            $isAdmin = $user && $user->role === UserRole::ADMIN;
+            $isCreator = $user && (int) $group->creator_user_id === (int) $user->id;
+
+            if (! $isAdmin && ! $isCreator) {
+                return ApiResponse::error(
+                    'Grup DRAFT hanya dapat diakses oleh pembuat grup atau admin.',
+                    403,
+                    ['code' => 'DRAFT_GROUP_FORBIDDEN']
+                );
+            }
+        }
+
+        $paidCount = Order::where('group_id', $group->id)
+            ->whereIn('status', [OrderStatus::PAID->value, OrderStatus::ACTIVE->value])
+            ->count();
+        $lockedCount = $this->slotCounter->countUsedSlots($group->id);
+        $remainingSlots = $this->slotCounter->remainingSlots($group);
+
+        return ApiResponse::success([
+            'id' => $group->id,
+            'code' => $group->code,
+            'status' => $group->status->value,
+            'plan_id' => $group->plan_id,
+            'price_snapshot' => $group->price_snapshot,
+            'capacity' => $group->capacity_snapshot,
+            'capacity_snapshot' => $group->capacity_snapshot,
+            'duration_days_snapshot' => $group->duration_days_snapshot,
+            'access_type_snapshot' => $group->access_type_snapshot?->value,
+            'paid_count' => $paidCount,
+            'locked_count' => $lockedCount,
+            'remaining_slots' => $remainingSlots,
+            'opened_at' => $group->opened_at?->toIso8601ZuluString(),
+            'expires_at' => $group->expires_at?->toIso8601ZuluString(),
+            'grace_ends_at' => $group->grace_ends_at?->toIso8601ZuluString(),
+            'full_at' => $group->full_at?->toIso8601ZuluString(),
+            'activated_at' => $group->activated_at?->toIso8601ZuluString(),
+            'ends_at' => $group->ends_at?->toIso8601ZuluString(),
+            'plan' => $group->plan ? [
+                'id' => $group->plan->id,
+                'name' => $group->plan->name,
+                'duration_days' => $group->plan->duration_days,
+                'capacity' => $group->plan->capacity,
+                'price_per_slot' => $group->plan->price_per_slot,
+                'access_type' => $group->plan->access_type?->value,
+                'product' => $group->plan->product ? [
+                    'id' => $group->plan->product->id,
+                    'name' => $group->plan->product->name,
+                    'slug' => $group->plan->product->slug,
+                    'category' => $group->plan->product->category ? [
+                        'id' => $group->plan->product->category->id,
+                        'name' => $group->plan->product->category->name,
+                        'slug' => $group->plan->product->category->slug,
+                    ] : null,
+                ] : null,
+            ] : null,
+        ], 'Progres grup berhasil dimuat.');
+    }
 
     /**
      * GET /api/v1/orders

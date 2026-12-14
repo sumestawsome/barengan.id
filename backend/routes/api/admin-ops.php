@@ -19,12 +19,15 @@ Route::middleware(['auth:sanctum', 'role:admin', LazyDeadlineEvaluation::class])
 
     Route::get('/admin/topups', [VerificationController::class, 'topupsQueue']);
     Route::post('/admin/topups/{walletTxId}/verify', [VerificationController::class, 'verifyTopup']);
+    Route::post('/admin/orders/{orderId}/reconcile-late-transfer', [VerificationController::class, 'reconcileLateTransfer']);
+    Route::post('/admin/wallets/{userId}/adjustments', [VerificationController::class, 'postWalletAdjustment']);
 
     // Group Management
     Route::get('/admin/groups', [GroupController::class, 'index']);
     Route::post('/admin/groups', [GroupController::class, 'store']);
     Route::get('/admin/groups/{id}', [GroupController::class, 'show']);
     Route::post('/admin/groups/{id}/cancel', [GroupController::class, 'cancel']);
+    Route::post('/admin/groups/{id}/correct-approval', [GroupController::class, 'correctApproval']);
 
     // Provisioning & Activation (Sesuai docs/api-contract.md)
     Route::post('/admin/provisioning/{groupId}/credentials', [ProvisioningController::class, 'storeCredentials']);

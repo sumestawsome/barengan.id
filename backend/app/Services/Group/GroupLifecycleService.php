@@ -5,12 +5,12 @@ namespace App\Services\Group;
 use App\Contracts\SlotCounter;
 use App\Enums\GroupStatus;
 use App\Enums\OrderStatus;
+use App\Exceptions\BusinessException;
 use App\Models\Group;
 use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class GroupLifecycleService
 {
@@ -25,7 +25,7 @@ class GroupLifecycleService
     public function requestNewGroup(User $user, Plan $plan): Group
     {
         if (!$plan->is_active || !$plan->product || $plan->product->publish_status->value !== 'PUBLISHED') {
-            abort(422, 'Paket layanan tidak aktif atau belum dipublikasikan.');
+            throw new BusinessException('Paket layanan tidak aktif atau belum dipublikasikan.', 422, 'PLAN_INACTIVE');
         }
 
         try {
@@ -41,7 +41,7 @@ class GroupLifecycleService
             ]);
         } catch (QueryException $e) {
             if (($e->errorInfo[1] ?? null) === 1062) {
-                throw new ConflictHttpException('Anda sudah memiliki pengajuan grup DRAFT aktif untuk paket ini.');
+                throw new BusinessException('Anda sudah memiliki pengajuan grup DRAFT aktif untuk paket ini.', 409, 'DRAFT_ALREADY_EXISTS');
             }
             throw $e;
         }

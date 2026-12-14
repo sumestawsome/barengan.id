@@ -6,12 +6,15 @@ use App\Contracts\AuditLogger;
 use App\Enums\GroupStatus;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentProofStatus;
+use App\Enums\WalletDirection;
+use App\Enums\WalletTransactionStatus;
 use App\Enums\WalletTransactionType;
 use App\Exceptions\BusinessException;
 use App\Models\Group;
 use App\Models\Order;
 use App\Models\PaymentProof;
 use App\Models\User;
+use App\Models\WalletTransaction;
 use App\Services\Group\GroupLifecycleService;
 use App\Services\Wallet\WalletService;
 use Illuminate\Http\UploadedFile;
@@ -397,5 +400,297 @@ class VerificationService
             'group' => $group->fresh(),
             'payment_credit_posted' => number_format($amountReceived, 2, '.', ''),
         ];
+    }
+
+    /**
+     * BL-01: Koreksi salah approve bukti transfer sebelum grup ACTIVE (llmfix.md Edge Case #19).
+     * Wajib dilakukan oleh admin lain (bukan penyetuju awal), mencatat alasan wajib & audit log,
+     * membalik kelebihan bayar melalui compensating ADJUSTMENT, dan mengembalikan grup WAITING_CREDENTIALS -> OPEN 24 jam.
+     */
+    public function correctApproval(
+        Group $group,
+        int $orderId,
+        User $admin,
+        string $reason
+    ): array {
+        $trimmedReason = trim($reason);
+        if (mb_strlen($trimmedReason) < 5) {
+            throw new BusinessException('Alasan koreksi wajib diisi minimal 5 karakter.', 422, 'INVALID_REASON');
+        }
+
+        try {
+            return DB::transaction(function () use ($group, $orderId, $admin, $trimmedReason) {
+                $now = now('UTC');
+
+                // Lock ordering konsisten: Group -> Order -> PaymentProof
+                /** @var Group $lockedGroup */
+                $lockedGroup = Group::where('id', $group->id)->lockForUpdate()->firstOrFail();
+
+                if (! in_array($lockedGroup->status, [
+                    GroupStatus::OPEN,
+                    GroupStatus::CLOSING,
+                    GroupStatus::WAITING_CREDENTIALS,
+                ], true)) {
+                    throw new BusinessException(
+                        'Koreksi salah approve hanya diizinkan pada grup OPEN, CLOSING, atau WAITING_CREDENTIALS sebelum ACTIVE.',
+                        422,
+                        'CORRECTION_NOT_ALLOWED'
+                    );
+                }
+
+                /** @var Order|null $lockedOrder */
+                $lockedOrder = Order::where('id', $orderId)
+                    ->where('group_id', $lockedGroup->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $lockedOrder) {
+                    throw new BusinessException('Order tidak ditemukan pada grup ini.', 404, 'ORDER_NOT_IN_GROUP');
+                }
+
+                if ((int) $lockedOrder->user_id === (int) $admin->id) {
+                    throw new BusinessException(
+                        'Admin dilarang mengoreksi order miliknya sendiri.',
+                        403,
+                        'SELF_APPROVE_FORBIDDEN'
+                    );
+                }
+
+                if ($lockedOrder->status !== OrderStatus::PAID) {
+                    throw new BusinessException(
+                        'Hanya order berstatus PAID yang dapat dikoreksi.',
+                        422,
+                        'ORDER_NOT_ELIGIBLE_FOR_CORRECTION'
+                    );
+                }
+
+                /** @var PaymentProof|null $lockedProof */
+                $lockedProof = PaymentProof::where('order_id', $lockedOrder->id)
+                    ->where('status', PaymentProofStatus::APPROVED)
+                    ->latest('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $lockedProof) {
+                    throw new BusinessException(
+                        'Tidak ditemukan bukti transfer APPROVED pada order ini untuk dikoreksi.',
+                        422,
+                        'APPROVED_PROOF_NOT_FOUND'
+                    );
+                }
+
+                // Dual-admin rule (llmfix.md Edge Case #19): wajib admin berbeda dari penyetuju awal
+                if ((int) $lockedProof->reviewed_by === (int) $admin->id) {
+                    throw new BusinessException(
+                        'Koreksi salah approve wajib dilakukan oleh admin lain yang berbeda dari penyetuju awal.',
+                        403,
+                        'SAME_ADMIN_CORRECTION_FORBIDDEN'
+                    );
+                }
+
+                $oldValues = [
+                    'group_status' => $lockedGroup->status->value,
+                    'group_expires_at' => $lockedGroup->expires_at?->toIso8601ZuluString(),
+                    'order_id' => $lockedOrder->id,
+                    'order_status' => $lockedOrder->status->value,
+                    'proof_id' => $lockedProof->id,
+                    'proof_reviewed_by' => $lockedProof->reviewed_by,
+                ];
+
+                // Balikkan overpayment PAYMENT_CREDIT (jika sebelumnya pernah dikreditkan) via immutable ADJUSTMENT DEBIT
+                $adjustmentTx = null;
+                $overpaymentTx = WalletTransaction::where('idempotency_key', "payment_credit:proof:{$lockedProof->id}")
+                    ->where('status', WalletTransactionStatus::POSTED)
+                    ->first();
+
+                if ($overpaymentTx) {
+                    $customer = User::findOrFail($lockedOrder->user_id);
+                    $adjustmentTx = $this->walletService->postAdjustment(
+                        targetUser: $customer,
+                        admin: $admin,
+                        amount: (string) $overpaymentTx->amount,
+                        direction: WalletDirection::DEBIT,
+                        reason: "Pembalikan kelebihan bayar koreksi salah approve order {$lockedOrder->order_code}: {$trimmedReason}",
+                        idempotencyKey: "adj:correct-approval:proof:{$lockedProof->id}",
+                        orderId: $lockedOrder->id
+                    );
+                }
+
+                // Tandai proof yang keliru menjadi REJECTED & batalkan order
+                $lockedProof->update([
+                    'status' => PaymentProofStatus::REJECTED,
+                    'rejection_reason' => "Koreksi salah approve: {$trimmedReason}",
+                ]);
+
+                $lockedOrder->update([
+                    'status' => OrderStatus::CANCELLED,
+                    'paid_at' => null,
+                    'hold_expires_at' => null,
+                    'revision_expires_at' => null,
+                    'cancel_reason' => "Koreksi salah approve oleh admin #{$admin->id}: {$trimmedReason}",
+                ]);
+
+                // Transisi grup sesuai llmfix.md Edge Case #19: WAITING_CREDENTIALS -> OPEN 24 jam
+                if ($lockedGroup->status === GroupStatus::WAITING_CREDENTIALS) {
+                    $lockedGroup->update([
+                        'status' => GroupStatus::OPEN,
+                        'full_at' => null,
+                        'credential_due_at' => null,
+                        'expires_at' => $now->copy()->addHours(24),
+                    ]);
+                } elseif ($lockedGroup->status === GroupStatus::CLOSING) {
+                    $this->groupLifecycleService->evaluateClosingGroup($lockedGroup);
+                }
+
+                $freshGroup = $lockedGroup->fresh();
+                $freshOrder = $lockedOrder->fresh();
+
+                $this->auditLogger->log(
+                    $admin->id,
+                    'CORRECT_APPROVAL',
+                    'group',
+                    (string) $freshGroup->id,
+                    $oldValues,
+                    [
+                        'group_status' => $freshGroup->status->value,
+                        'group_expires_at' => $freshGroup->expires_at?->toIso8601ZuluString(),
+                        'order_id' => $freshOrder->id,
+                        'order_status' => $freshOrder->status->value,
+                        'proof_id' => $lockedProof->id,
+                        'adjustment_tx_id' => $adjustmentTx?->id,
+                    ],
+                    $trimmedReason
+                );
+
+                return [
+                    'message' => $freshGroup->status === GroupStatus::OPEN && $oldValues['group_status'] === GroupStatus::WAITING_CREDENTIALS->value
+                        ? 'Koreksi salah approve berhasil. Order dibatalkan dan grup dibuka kembali selama 24 jam.'
+                        : 'Koreksi salah approve berhasil. Order dibatalkan dan slot dilepas.',
+                    'group' => $freshGroup,
+                    'order' => $freshOrder,
+                    'adjustment_transaction' => $adjustmentTx,
+                ];
+            });
+        } catch (BusinessException $e) {
+            if (in_array($e->getErrorCode(), ['SAME_ADMIN_CORRECTION_FORBIDDEN', 'SELF_APPROVE_FORBIDDEN'], true)) {
+                $this->auditLogger->log(
+                    $admin->id,
+                    $e->getErrorCode() === 'SAME_ADMIN_CORRECTION_FORBIDDEN'
+                        ? 'CORRECTION_SAME_ADMIN_BLOCKED'
+                        : 'SELF_APPROVE_BLOCKED',
+                    'group',
+                    (string) $group->id,
+                    ['order_id' => $orderId],
+                    null,
+                    $e->getMessage()
+                );
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * BL-03: Rekonsiliasi Late Transfer (llmfix.md Edge Case #9).
+     * Dilarang menghidupkan order CANCELLED; kreditkan 100% nominal terverifikasi sebagai PAYMENT_CREDIT idempoten.
+     */
+    public function reconcileLateTransfer(
+        Order $order,
+        User $admin,
+        float $amountReceived,
+        string $bankReference,
+        string $note
+    ): array {
+        if ($amountReceived <= 0) {
+            throw new BusinessException('Nominal transfer yang direkonsiliasi harus lebih dari 0.', 422, 'INVALID_AMOUNT');
+        }
+
+        $refNormalized = preg_replace('/[^a-zA-Z0-9_-]/', '', strtolower(trim($bankReference)));
+        if ($refNormalized === '') {
+            throw new BusinessException('Referensi mutasi bank tidak valid.', 422, 'INVALID_BANK_REFERENCE');
+        }
+
+        try {
+            return DB::transaction(function () use ($order, $admin, $amountReceived, $bankReference, $refNormalized, $note) {
+                /** @var Order $lockedOrder */
+                $lockedOrder = Order::with('group')->where('id', $order->id)->lockForUpdate()->firstOrFail();
+
+                if ((int) $lockedOrder->user_id === (int) $admin->id) {
+                    throw new BusinessException(
+                        'Admin dilarang merekonsiliasi order miliknya sendiri.',
+                        403,
+                        'SELF_APPROVE_FORBIDDEN'
+                    );
+                }
+
+                if ($lockedOrder->status !== OrderStatus::CANCELLED) {
+                    throw new BusinessException(
+                        'Rekonsiliasi transfer terlambat hanya berlaku untuk order berstatus CANCELLED.',
+                        422,
+                        'ORDER_NOT_ELIGIBLE_FOR_LATE_TRANSFER'
+                    );
+                }
+
+                $idempotencyKey = "payment_credit:late_transfer:order:{$lockedOrder->id}:{$refNormalized}";
+                $existing = WalletTransaction::where('idempotency_key', $idempotencyKey)->first();
+                if ($existing) {
+                    return [
+                        'message' => 'Rekonsiliasi transfer terlambat sudah pernah diproses sebelumnya (idempoten).',
+                        'order' => $lockedOrder,
+                        'wallet_transaction' => $existing,
+                        'idempotent_replay' => true,
+                    ];
+                }
+
+                $customer = User::findOrFail($lockedOrder->user_id);
+                $tx = $this->walletService->postLedgerCredit(
+                    user: $customer,
+                    amount: $amountReceived,
+                    type: WalletTransactionType::PAYMENT_CREDIT,
+                    idempotencyKey: $idempotencyKey,
+                    orderId: $lockedOrder->id,
+                    note: "Rekonsiliasi late transfer order {$lockedOrder->order_code} (Ref: {$bankReference}): {$note}",
+                    verifiedBy: $admin->id
+                );
+
+                // Pastikan order tetap CANCELLED dan TIDAK pernah dihidupkan kembali
+                $this->auditLogger->log(
+                    $admin->id,
+                    'RECONCILE_LATE_TRANSFER',
+                    'order',
+                    (string) $lockedOrder->id,
+                    ['order_status' => $lockedOrder->status->value],
+                    [
+                        'order_status' => $lockedOrder->status->value,
+                        'wallet_tx_id' => $tx->id,
+                        'amount_credited' => $tx->amount,
+                        'bank_reference' => $bankReference,
+                        'idempotency_key' => $idempotencyKey,
+                    ],
+                    $note
+                );
+
+                return [
+                    'message' => 'Transfer terlambat berhasil direkonsiliasi sebagai saldo PAYMENT_CREDIT tanpa menghidupkan order.',
+                    'order' => $lockedOrder->fresh(),
+                    'wallet_transaction' => $tx,
+                    'idempotent_replay' => false,
+                ];
+            });
+        } catch (BusinessException $e) {
+            if ($e->getErrorCode() === 'SELF_APPROVE_FORBIDDEN') {
+                $this->auditLogger->log(
+                    $admin->id,
+                    'SELF_APPROVE_BLOCKED',
+                    'order',
+                    (string) $order->id,
+                    null,
+                    null,
+                    $e->getMessage()
+                );
+            }
+
+            throw $e;
+        }
     }
 }
