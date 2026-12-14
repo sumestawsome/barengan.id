@@ -10,6 +10,7 @@ use App\Models\Category;
 use App\Models\Faq;
 use App\Models\Group;
 use App\Models\Product;
+use App\Services\Group\DatabaseSlotCounter;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -45,6 +46,7 @@ class CatalogService
                         'groups' => fn ($groupQuery) => $groupQuery
                             ->where('status', GroupStatus::OPEN)
                             ->withCount([
+                                'orders as used_slots_count' => fn ($orderQuery) => $orderQuery->whereIn('status', DatabaseSlotCounter::LOCKING_STATUSES),
                                 'orders as paid_orders_count' => fn ($orderQuery) => $orderQuery->whereIn('status', [
                                     OrderStatus::PAID->value,
                                     OrderStatus::ACTIVE->value,
@@ -105,6 +107,7 @@ class CatalogService
                         'groups' => fn ($groupQuery) => $groupQuery
                             ->where('status', GroupStatus::OPEN)
                             ->withCount([
+                                'orders as used_slots_count' => fn ($orderQuery) => $orderQuery->whereIn('status', DatabaseSlotCounter::LOCKING_STATUSES),
                                 'orders as paid_orders_count' => fn ($orderQuery) => $orderQuery->whereIn('status', [
                                     OrderStatus::PAID->value,
                                     OrderStatus::ACTIVE->value,
@@ -154,6 +157,9 @@ class CatalogService
                     ->with([
                         'groups' => fn ($groupQuery) => $groupQuery
                             ->where('status', GroupStatus::OPEN)
+                            ->withCount([
+                                'orders as used_slots_count' => fn ($orderQuery) => $orderQuery->whereIn('status', DatabaseSlotCounter::LOCKING_STATUSES),
+                            ])
                             ->orderBy('expires_at'),
                     ]),
             ])
@@ -169,8 +175,10 @@ class CatalogService
                 'short_description' => $product->short_description,
                 'plans' => $product->plans->map(function ($plan) {
                     $openGroups = $plan->groups->map(function (Group $group) {
-                        $usedSlots = $this->slotCounter->countUsedSlots((int) $group->id);
-                        $remainingSlots = $this->slotCounter->remainingSlots($group);
+                        $usedSlots = isset($group->used_slots_count)
+                            ? (int) $group->used_slots_count
+                            : $this->slotCounter->countUsedSlots((int) $group->id);
+                        $remainingSlots = max(0, (int) $group->capacity_snapshot - $usedSlots);
 
                         return [
                             'id' => $group->id,
@@ -210,8 +218,10 @@ class CatalogService
             }
 
             $plan->groups->each(function (Group $group) {
-                $usedSlots = $this->slotCounter->countUsedSlots((int) $group->id);
-                $remainingSlots = $this->slotCounter->remainingSlots($group);
+                $usedSlots = isset($group->used_slots_count)
+                    ? (int) $group->used_slots_count
+                    : $this->slotCounter->countUsedSlots((int) $group->id);
+                $remainingSlots = max(0, (int) $group->capacity_snapshot - $usedSlots);
                 $paidCount = isset($group->paid_orders_count)
                     ? (int) $group->paid_orders_count
                     : $group->orders()
