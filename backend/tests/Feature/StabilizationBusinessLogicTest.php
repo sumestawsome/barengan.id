@@ -335,6 +335,28 @@ class StabilizationBusinessLogicTest extends TestCase
 
         $this->assertSame('26000.00', (string) $customer->fresh()->balance);
 
+        // Referensi transfer bank yang sama TIDAK boleh dikreditkan lagi lewat order CANCELLED lain (409)
+        $otherCancelledOrder = Order::create([
+            'order_code' => 'ORD-LATE-003',
+            'group_id' => $group->id,
+            'user_id' => $customer->id,
+            'status' => OrderStatus::CANCELLED,
+            'payment_method' => PaymentMethod::BANK_TRANSFER,
+            'price_snapshot' => '25000.00',
+            'idempotency_key' => 'chk:late:3',
+            'terms_accepted_at' => now('UTC')->subHour(),
+            'cancel_reason' => 'Order lain yang juga batal.',
+        ]);
+
+        $this->postJson("/api/v1/admin/orders/{$otherCancelledOrder->id}/reconcile-late-transfer", [
+            'amount_received' => 25000,
+            'bank_reference' => 'BCA-20261215-001',
+            'note' => 'Percobaan klaim ulang referensi bank sama pada order berbeda',
+        ])->assertStatus(409)
+            ->assertJsonPath('errors.code', 'BANK_REFERENCE_ALREADY_RECONCILED');
+
+        $this->assertSame('26000.00', (string) $customer->fresh()->balance);
+
         $this->assertDatabaseHas('audit_logs', [
             'user_id' => $admin->id,
             'action' => 'RECONCILE_LATE_TRANSFER',

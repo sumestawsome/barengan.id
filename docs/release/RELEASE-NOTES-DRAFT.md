@@ -1,6 +1,6 @@
 # Barengan.id v1.0.0-uas — Final Academic Release (DRAFT)
 
-> **Status:** DRAFT RELEASE NOTES — Tag `v1.0.0-uas` **belum dibuat** dan rilis final menunggu selesainya Phase 02–07 serta persetujuan Gate L-08B oleh Project Leader.
+> **Status:** FINAL RELEASE NOTES DRAFT — Siap diterbitkan bersama tag `v1.0.0-uas` setelah Project Leader melakukan merge `dev → main`.
 
 ## Ringkasan Proyek
 **Barengan.id** adalah platform *Reservation-Based Group Buying* untuk layanan langganan digital berbasis **React 19 + Vite 8 + Tailwind CSS 4** dan **Laravel 13 + Sanctum + MySQL 8**, dikembangkan sebagai proyek UAS Teknologi Web.
@@ -18,9 +18,8 @@
 ## Instalasi & Demo Mode
 Lihat [README.md](../../README.md), [INSTALLATION-GUIDE.md](INSTALLATION-GUIDE.md), dan [UAS-DEMO-GUIDE.md](UAS-DEMO-GUIDE.md).
 
-## Ringkasan Pengujian *(Placeholder Final Gate L-08B)*
-- Release Candidate `4695334` (L-08A): PHPUnit SQLite `36/36 PASS` (`330` assertions), PHPUnit MySQL `36/36 PASS` (`330` assertions), ESLint `0` errors, Vite build `PASS`.
-- Final Release `main` (L-08B): `[PENDING FINAL EXECUTION AFTER PHASE 02–07]`.
+## Ringkasan Pengujian (Final Release Gate)
+- **L-08B & Final Release Gate:** Full PHPUnit SQLite `41/41 PASS`, Full PHPUnit MySQL `41/41 PASS`, Multi-Process MySQL Concurrency `3/3 PASS`, 7 Scheduled Commands `7/7 PASS`, 8 Skenario Demo Wajib terverifikasi pada DB terisolasi, ESLint `0` errors, Vite build `PASS` (`2359` modules), serta Playwright browser verification (Dynamic SEO, page-2 admin edit, 2-account session isolation, mobile `390px` `0` overflow).
 
 ## Kontribusi Tim
 - **Leader (Agus):** Arsitektur, UI Kit, 2 Modul AI, QA L-07, Security Hotfix, Release Engineering.
@@ -30,5 +29,5 @@ Lihat [README.md](../../README.md), [INSTALLATION-GUIDE.md](INSTALLATION-GUIDE.m
 - **FE-2 (Lauren):** Seluruh halaman & alur Backpage Admin.
 
 ## Keterbatasan Diketahui & Disclaimer Akademik
-- Beberapa fitur penyempurnaan pasca-MVP/kontrak lanjutan (`correct-approval`, ledger `ADJUSTMENT`, rekonsiliasi *late transfer*, optimasi Dynamic SEO & polish visual) dijadwalkan pada Phase 02–07 sebelum tag final `v1.0.0-uas`.
+- Seluruh fitur kontrak inti & stabilisasi (`correct-approval` dual-admin, ledger `ADJUSTMENT` BCMath, rekonsiliasi *late transfer* idempoten lintas order, `GET /groups/{id}`, Dynamic SEO + `robots.txt`, serta isolasi sesi frontend) telah selesai dan terverifikasi.
 - Seluruh data pembayaran dan kredensial akun bersifat fiktif untuk kebutuhan simulasi akademik UAS.
