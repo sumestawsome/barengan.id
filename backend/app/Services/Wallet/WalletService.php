@@ -63,17 +63,31 @@ class WalletService
     }
 
     /**
+     * Format nominal rupiah/desimal menjadi string 2 angka belakang koma untuk BCMath.
+     */
+    protected function formatMoney(float|int|string $amount): string
+    {
+        return number_format((float) $amount, 2, '.', '');
+    }
+
+    /**
      * Kredit saldo atomik dan idempoten (REFUND, PAYMENT_CREDIT, ADJUSTMENT).
      */
     public function postLedgerCredit(
         User $user,
-        float $amount,
+        float|string $amount,
         WalletTransactionType $type,
         string $idempotencyKey,
         ?int $orderId,
-        string $note
+        string $note,
+        ?int $verifiedBy = null
     ): WalletTransaction {
-        return DB::transaction(function () use ($user, $amount, $type, $idempotencyKey, $orderId, $note) {
+        $formattedAmount = $this->formatMoney($amount);
+        if (bccomp($formattedAmount, '0.00', 2) <= 0) {
+            throw new BusinessException('Nominal kredit dompet harus lebih dari 0.', 422, 'INVALID_AMOUNT');
+        }
+
+        return DB::transaction(function () use ($user, $formattedAmount, $type, $idempotencyKey, $orderId, $note, $verifiedBy) {
             $existing = WalletTransaction::where('idempotency_key', $idempotencyKey)->first();
             if ($existing) {
                 return $existing;
@@ -82,7 +96,7 @@ class WalletService
             /** @var User $lockedUser */
             $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
 
-            $newBalance = round((float) $lockedUser->balance + $amount, 2);
+            $newBalance = bcadd($this->formatMoney($lockedUser->balance), $formattedAmount, 2);
             $lockedUser->balance = $newBalance;
             $lockedUser->save();
 
@@ -92,20 +106,124 @@ class WalletService
                 'type' => $type,
                 'direction' => WalletDirection::CREDIT,
                 'status' => WalletTransactionStatus::POSTED,
-                'amount' => $amount,
+                'amount' => $formattedAmount,
                 'balance_after' => $newBalance,
                 'idempotency_key' => $idempotencyKey,
                 'note' => $note,
+                'verified_by' => $verifiedBy,
+                'verified_at' => $verifiedBy ? now('UTC') : null,
             ]);
+        });
+    }
+
+    /**
+     * BL-02: Posting mutasi ADJUSTMENT (CREDIT/DEBIT) sebagai compensating entry immutable + audit log.
+     */
+    public function postAdjustment(
+        User $targetUser,
+        User $admin,
+        float|string $amount,
+        WalletDirection $direction,
+        string $reason,
+        string $idempotencyKey,
+        ?int $orderId = null
+    ): WalletTransaction {
+        $formattedAmount = $this->formatMoney($amount);
+        if (bccomp($formattedAmount, '0.00', 2) <= 0) {
+            throw new BusinessException('Nominal adjustment harus lebih dari 0.', 422, 'INVALID_AMOUNT');
+        }
+
+        $trimmedReason = trim($reason);
+        if (mb_strlen($trimmedReason) < 5) {
+            throw new BusinessException('Alasan adjustment minimal 5 karakter.', 422, 'INVALID_REASON');
+        }
+
+        $trimmedKey = trim($idempotencyKey);
+        if ($trimmedKey === '') {
+            throw new BusinessException('Idempotency key wajib diisi untuk adjustment.', 422, 'INVALID_IDEMPOTENCY_KEY');
+        }
+
+        return DB::transaction(function () use ($targetUser, $admin, $formattedAmount, $direction, $trimmedReason, $trimmedKey, $orderId) {
+            $existing = WalletTransaction::where('idempotency_key', $trimmedKey)->first();
+            if ($existing) {
+                $sameUser = (int) $existing->user_id === (int) $targetUser->id;
+                $sameType = $existing->type === WalletTransactionType::ADJUSTMENT;
+                $sameDirection = $existing->direction === $direction;
+                $sameAmount = bccomp($this->formatMoney($existing->amount), $formattedAmount, 2) === 0;
+
+                if (! ($sameUser && $sameType && $sameDirection && $sameAmount)) {
+                    throw new BusinessException(
+                        'Idempotency key adjustment sudah digunakan dengan parameter berbeda.',
+                        409,
+                        'IDEMPOTENCY_PAYLOAD_MISMATCH'
+                    );
+                }
+
+                return $existing;
+            }
+
+            /** @var User $lockedUser */
+            $lockedUser = User::where('id', $targetUser->id)->lockForUpdate()->firstOrFail();
+            $currentBalance = $this->formatMoney($lockedUser->balance);
+
+            if ($direction === WalletDirection::DEBIT && bccomp($currentBalance, $formattedAmount, 2) < 0) {
+                throw new BusinessException(
+                    'Saldo pengguna tidak mencukupi untuk penyesuaian debit.',
+                    422,
+                    'INSUFFICIENT_BALANCE'
+                );
+            }
+
+            $newBalance = $direction === WalletDirection::CREDIT
+                ? bcadd($currentBalance, $formattedAmount, 2)
+                : bcsub($currentBalance, $formattedAmount, 2);
+
+            $lockedUser->balance = $newBalance;
+            $lockedUser->save();
+
+            $tx = WalletTransaction::create([
+                'user_id' => $lockedUser->id,
+                'order_id' => $orderId,
+                'type' => WalletTransactionType::ADJUSTMENT,
+                'direction' => $direction,
+                'status' => WalletTransactionStatus::POSTED,
+                'amount' => $formattedAmount,
+                'balance_after' => $newBalance,
+                'idempotency_key' => $trimmedKey,
+                'note' => $trimmedReason,
+                'verified_by' => $admin->id,
+                'verified_at' => now('UTC'),
+            ]);
+
+            $this->auditLogger->log(
+                $admin->id,
+                'WALLET_ADJUSTMENT_POSTED',
+                'wallet',
+                (string) $tx->id,
+                ['user_id' => $lockedUser->id, 'balance' => $currentBalance],
+                [
+                    'user_id' => $lockedUser->id,
+                    'balance' => $newBalance,
+                    'direction' => $direction->value,
+                    'amount' => $formattedAmount,
+                    'idempotency_key' => $trimmedKey,
+                    'order_id' => $orderId,
+                ],
+                $trimmedReason
+            );
+
+            return $tx;
         });
     }
 
     /**
      * Debit saldo untuk pembayaran checkout/order secara atomik.
      */
-    public function debitForCheckout(User $user, float $amount, int $orderId): WalletTransaction
+    public function debitForCheckout(User $user, float|string $amount, int $orderId): WalletTransaction
     {
-        return DB::transaction(function () use ($user, $amount, $orderId) {
+        $formattedAmount = $this->formatMoney($amount);
+
+        return DB::transaction(function () use ($user, $formattedAmount, $orderId) {
             $idempotencyKey = "debit:order:{$orderId}";
 
             $existing = WalletTransaction::where('idempotency_key', $idempotencyKey)->first();
@@ -115,12 +233,13 @@ class WalletService
 
             /** @var User $lockedUser */
             $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
+            $currentBalance = $this->formatMoney($lockedUser->balance);
 
-            if ((float) $lockedUser->balance < $amount) {
+            if (bccomp($currentBalance, $formattedAmount, 2) < 0) {
                 throw new BusinessException('Saldo dompet tidak mencukupi untuk menyelesaikan pesanan.', 422, 'INSUFFICIENT_BALANCE');
             }
 
-            $newBalance = round((float) $lockedUser->balance - $amount, 2);
+            $newBalance = bcsub($currentBalance, $formattedAmount, 2);
             $lockedUser->balance = $newBalance;
             $lockedUser->save();
 
@@ -130,7 +249,7 @@ class WalletService
                 'type' => WalletTransactionType::CHECKOUT_DEBIT,
                 'direction' => WalletDirection::DEBIT,
                 'status' => WalletTransactionStatus::POSTED,
-                'amount' => $amount,
+                'amount' => $formattedAmount,
                 'balance_after' => $newBalance,
                 'idempotency_key' => $idempotencyKey,
                 'note' => "Pembayaran order #{$orderId} menggunakan saldo dompet",
@@ -165,13 +284,15 @@ class WalletService
                 $oldValues = $lockedTx->toArray();
 
                 if ($approve) {
-                    $creditedAmount = ($amountReceived !== null && $amountReceived > 0)
-                        ? $amountReceived
-                        : (float) $lockedTx->amount;
+                    $creditedAmount = $this->formatMoney(
+                        ($amountReceived !== null && $amountReceived > 0)
+                            ? $amountReceived
+                            : $lockedTx->amount
+                    );
 
                     /** @var User $lockedUser */
                     $lockedUser = User::where('id', $lockedTx->user_id)->lockForUpdate()->firstOrFail();
-                    $newBalance = round((float) $lockedUser->balance + $creditedAmount, 2);
+                    $newBalance = bcadd($this->formatMoney($lockedUser->balance), $creditedAmount, 2);
 
                     $lockedUser->balance = $newBalance;
                     $lockedUser->save();

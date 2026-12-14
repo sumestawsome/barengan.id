@@ -1,12 +1,36 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import apiClient, { TOKEN_STORAGE_KEY } from '@/lib/apiClient';
+import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
 
 const AuthContext = createContext(null);
+
+const PRIVATE_QUERY_KEY_PREFIXES = [
+  ['auth'],
+  ['orders'],
+  ['order'],
+  ['wallet'],
+  ['vault'],
+  ['complaints'],
+  ['admin-master'],
+  ['admin-groups'],
+  ['admin-verifications'],
+  ['admin-complaints'],
+  ['admin-audit-logs'],
+  ['admin-dashboard'],
+];
+
+function clearPrivateSessionCaches(queryClient) {
+  PRIVATE_QUERY_KEY_PREFIXES.forEach((queryKey) => {
+    queryClient.removeQueries({ queryKey });
+  });
+}
 
 /**
  * Menyediakan state autentikasi Sanctum (token, user, login, logout, refreshMe).
  */
 export function AuthProvider({ children }) {
+  const queryClient = useQueryClient();
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
@@ -65,6 +89,8 @@ export function AuthProvider({ children }) {
     }
 
     const handleUnauthorized = () => {
+      clearPrivateSessionCaches(queryClient);
+      useGuestCheckoutStore.getState().clearPendingIntent();
       setToken(null);
       setUser(null);
       setIsLoading(false);
@@ -75,9 +101,10 @@ export function AuthProvider({ children }) {
       cancelled = true;
       window.removeEventListener('barengan:unauthorized', handleUnauthorized);
     };
-  }, [token]);
+  }, [token, queryClient]);
 
   const login = useCallback(async (credentials) => {
+    clearPrivateSessionCaches(queryClient);
     const response = await apiClient.post('/auth/login', credentials);
     const payload = response.data?.data || {};
     const newToken = payload.token;
@@ -90,7 +117,7 @@ export function AuthProvider({ children }) {
     setUser(userData);
     setIsLoading(false);
     return userData;
-  }, []);
+  }, [queryClient]);
 
   const logout = useCallback(async () => {
     try {
@@ -101,11 +128,13 @@ export function AuthProvider({ children }) {
       // Tetap lanjutkan pembersihan sesi lokal meski token sudah tidak valid di server
     } finally {
       localStorage.removeItem(TOKEN_STORAGE_KEY);
+      clearPrivateSessionCaches(queryClient);
+      useGuestCheckoutStore.getState().clearPendingIntent();
       setToken(null);
       setUser(null);
       setIsLoading(false);
     }
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo(
     () => ({

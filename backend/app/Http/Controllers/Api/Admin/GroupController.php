@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Group;
 use App\Models\Plan;
+use App\Services\Order\VerificationService;
 use App\Services\Vault\CredentialService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,8 +15,10 @@ use Illuminate\Support\Str;
 
 class GroupController extends Controller
 {
-    public function __construct(private readonly CredentialService $credentialService)
-    {
+    public function __construct(
+        private readonly CredentialService $credentialService,
+        private readonly VerificationService $verificationService
+    ) {
     }
 
     /**
@@ -138,6 +141,37 @@ class GroupController extends Controller
             'message'     => 'Grup dibatalkan dan refund otomatis diproses.',
             'data'        => $updatedGroup,
             'meta'        => null,
+            'server_time' => now()->utc()->toIso8601ZuluString(),
+        ]);
+    }
+
+    /**
+     * POST /api/v1/admin/groups/{id}/correct-approval
+     */
+    public function correctApproval(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'order_id' => ['required', 'integer', 'exists:orders,id'],
+            'reason' => ['required', 'string', 'min:5', 'max:255'],
+        ]);
+
+        $group = Group::findOrFail($id);
+        $result = $this->verificationService->correctApproval(
+            $group,
+            (int) $validated['order_id'],
+            $request->user(),
+            $validated['reason']
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $result['message'],
+            'data' => [
+                'group' => $result['group'],
+                'order' => $result['order'],
+                'adjustment_transaction' => $result['adjustment_transaction'],
+            ],
+            'meta' => null,
             'server_time' => now()->utc()->toIso8601ZuluString(),
         ]);
     }

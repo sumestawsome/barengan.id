@@ -1,4 +1,4 @@
-﻿import apiClient from '@/lib/apiClient';
+import apiClient from '@/lib/apiClient';
 
 function unwrapCollection(res) {
   const payload = res?.data;
@@ -71,6 +71,11 @@ export async function deleteAdminCategory(id) {
 export async function fetchAdminProducts(params = {}) {
   const res = await apiClient.get('/admin/products', { params });
   return unwrapCollection(res);
+}
+
+export async function fetchAdminProductById(id) {
+  const res = await apiClient.get(`/admin/products/${id}`);
+  return unwrapObject(res);
 }
 
 export async function createAdminProduct(payload) {

@@ -1,4 +1,4 @@
-﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
   fetchDashboardSummary,
@@ -7,6 +7,7 @@ import {
   updateAdminCategory,
   deleteAdminCategory,
   fetchAdminProducts,
+  fetchAdminProductById,
   createAdminProduct,
   updateAdminProduct,
   publishAdminProduct,
@@ -26,9 +27,18 @@ export const adminMasterKeys = {
   dashboard: () => [...adminMasterKeys.all, 'dashboard'],
   categories: (params = {}) => [...adminMasterKeys.all, 'categories', params],
   products: (params = {}) => [...adminMasterKeys.all, 'products', params],
+  productDetail: (id) => [...adminMasterKeys.all, 'product', String(id)],
   plans: (params = {}) => [...adminMasterKeys.all, 'plans', params],
   faqs: (params = {}) => [...adminMasterKeys.all, 'faqs', params],
 };
+
+function invalidatePublicCatalogQueries(queryClient) {
+  queryClient.invalidateQueries({ queryKey: ['product'] });
+  queryClient.invalidateQueries({ queryKey: ['public-products'] });
+  queryClient.invalidateQueries({ queryKey: ['public-categories'] });
+  queryClient.invalidateQueries({ queryKey: ['public-faqs'] });
+  queryClient.invalidateQueries({ queryKey: ['catalog'] });
+}
 
 function notifyToast(type, message) {
   if (type === 'error') {
@@ -72,6 +82,7 @@ export function useCreateAdminCategory() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'categories'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'Kategori berhasil ditambahkan.');
     },
     onError: (err) => {
@@ -87,6 +98,7 @@ export function useUpdateAdminCategory() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'categories'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'Kategori berhasil diperbarui.');
     },
     onError: (err) => {
@@ -102,6 +114,7 @@ export function useDeleteAdminCategory() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'categories'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'Kategori berhasil dihapus.');
     },
     onError: (err) => {
@@ -119,6 +132,15 @@ export function useAdminProducts(params = {}, options = {}) {
   });
 }
 
+export function useAdminProductDetail(id, options = {}) {
+  return useQuery({
+    queryKey: adminMasterKeys.productDetail(id),
+    queryFn: () => fetchAdminProductById(id),
+    enabled: Boolean(id),
+    ...options,
+  });
+}
+
 export function useCreateAdminProduct() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -126,6 +148,7 @@ export function useCreateAdminProduct() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'products'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'Produk berhasil ditambahkan.');
     },
     onError: (err) => {
@@ -138,9 +161,13 @@ export function useUpdateAdminProduct() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, payload }) => updateAdminProduct(id, payload),
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'products'] });
+      if (variables?.id) {
+        queryClient.invalidateQueries({ queryKey: adminMasterKeys.productDetail(variables.id) });
+      }
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'Produk berhasil diperbarui.');
     },
     onError: (err) => {
@@ -153,9 +180,13 @@ export function usePublishAdminProduct() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: publishAdminProduct,
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'products'] });
+      if (id) {
+        queryClient.invalidateQueries({ queryKey: adminMasterKeys.productDetail(id) });
+      }
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'Produk berhasil dipublikasikan.');
     },
     onError: (err) => {
@@ -171,6 +202,7 @@ export function useDeleteAdminProduct() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'products'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'Produk berhasil dihapus.');
     },
     onError: (err) => {
@@ -195,6 +227,7 @@ export function useCreateAdminPlan() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'plans'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'Paket langganan berhasil ditambahkan.');
     },
     onError: (err) => {
@@ -210,6 +243,7 @@ export function useUpdateAdminPlan() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'plans'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'Paket langganan berhasil diperbarui.');
     },
     onError: (err) => {
@@ -225,6 +259,7 @@ export function useDeleteAdminPlan() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'plans'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'Paket langganan berhasil dihapus.');
     },
     onError: (err) => {
@@ -249,6 +284,7 @@ export function useCreateAdminFaq() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'faqs'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'FAQ berhasil ditambahkan.');
     },
     onError: (err) => {
@@ -264,6 +300,7 @@ export function useUpdateAdminFaq() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'faqs'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'FAQ berhasil diperbarui.');
     },
     onError: (err) => {
@@ -279,6 +316,7 @@ export function useDeleteAdminFaq() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...adminMasterKeys.all, 'faqs'] });
       queryClient.invalidateQueries({ queryKey: adminMasterKeys.dashboard() });
+      invalidatePublicCatalogQueries(queryClient);
       notifyToast('success', 'FAQ berhasil dihapus.');
     },
     onError: (err) => {

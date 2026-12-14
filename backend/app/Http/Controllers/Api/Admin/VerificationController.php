@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\PaymentProofStatus;
+use App\Enums\WalletDirection;
 use App\Enums\WalletTransactionStatus;
 use App\Enums\WalletTransactionType;
 use App\Http\Controllers\Controller;
+use App\Models\Order;
 use App\Models\PaymentProof;
+use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\Order\VerificationService;
 use App\Services\Wallet\WalletService;
@@ -199,6 +202,76 @@ class VerificationController extends Controller
             'meta' => null,
             'server_time' => now('UTC')->toIso8601ZuluString(),
         ]);
+    }
+
+    /**
+     * POST /admin/orders/{orderId}/reconcile-late-transfer — BL-03: Kredit saldo untuk transfer terlambat (order CANCELLED).
+     */
+    public function reconcileLateTransfer(Request $request, int $orderId): JsonResponse
+    {
+        $validated = $request->validate([
+            'amount_received' => ['required', 'numeric', 'gt:0'],
+            'bank_reference' => ['required', 'string', 'min:3', 'max:100'],
+            'note' => ['required', 'string', 'min:5', 'max:255'],
+        ]);
+
+        $order = Order::findOrFail($orderId);
+        $result = $this->verificationService->reconcileLateTransfer(
+            $order,
+            $request->user(),
+            (float) $validated['amount_received'],
+            $validated['bank_reference'],
+            $validated['note']
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $result['message'],
+            'data' => [
+                'order_id' => $result['order']->id,
+                'order_status' => $result['order']->status->value,
+                'wallet_transaction' => $result['wallet_transaction'],
+                'credited_amount' => $result['wallet_transaction']->amount,
+                'idempotent_replay' => $result['idempotent_replay'],
+            ],
+            'meta' => null,
+            'server_time' => now('UTC')->toIso8601ZuluString(),
+        ]);
+    }
+
+    /**
+     * POST /admin/wallets/{userId}/adjustments — BL-02: Posting mutasi ADJUSTMENT immutable oleh admin.
+     */
+    public function postWalletAdjustment(Request $request, int $userId): JsonResponse
+    {
+        $request->merge(['direction' => strtoupper((string) $request->input('direction'))]);
+
+        $validated = $request->validate([
+            'direction' => ['required', 'in:CREDIT,DEBIT'],
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'reason' => ['required', 'string', 'min:5', 'max:255'],
+            'idempotency_key' => ['required', 'string', 'min:3', 'max:120'],
+            'order_id' => ['nullable', 'integer', 'exists:orders,id'],
+        ]);
+
+        $targetUser = User::findOrFail($userId);
+        $tx = $this->walletService->postAdjustment(
+            targetUser: $targetUser,
+            admin: $request->user(),
+            amount: (float) $validated['amount'],
+            direction: WalletDirection::from($validated['direction']),
+            reason: $validated['reason'],
+            idempotencyKey: $validated['idempotency_key'],
+            orderId: isset($validated['order_id']) ? (int) $validated['order_id'] : null
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Mutasi penyesuaian saldo (ADJUSTMENT) berhasil dicatat.',
+            'data' => $tx,
+            'meta' => null,
+            'server_time' => now('UTC')->toIso8601ZuluString(),
+        ], 201);
     }
 
     protected function formatOrderVerificationResponse(array $result): JsonResponse

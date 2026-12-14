@@ -13,6 +13,11 @@ use App\Http\Controllers\Api\Customer\WalletController;
 use App\Http\Middleware\LazyDeadlineEvaluation;
 use Illuminate\Support\Facades\Route;
 
+Route::middleware([LazyDeadlineEvaluation::class])->group(function () {
+    // Progres kuota grup (publik untuk non-DRAFT; DRAFT terbatas ke creator/admin via guard sanctum opsional)
+    Route::get('/groups/{id}', [OrderController::class, 'showGroup'])->name('groups.show');
+});
+
 Route::middleware(['auth:sanctum', LazyDeadlineEvaluation::class])->group(function () {
     // Groups & Checkout
     Route::post('/groups/request', [CheckoutController::class, 'requestGroup'])->name('groups.request');

@@ -18,8 +18,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class CheckoutService
 {
@@ -57,7 +55,7 @@ class CheckoutService
             }
 
             if ($this->isUniqueConstraintViolation($e)) {
-                throw new ConflictHttpException('Anda sudah memiliki pesanan aktif pada grup ini.');
+                throw new BusinessException('Anda sudah memiliki pesanan aktif pada grup ini.', 409, 'DUPLICATE_ACTIVE_ORDER');
             }
 
             throw $e;
@@ -89,7 +87,7 @@ class CheckoutService
             }
 
             if ($this->isUniqueConstraintViolation($e)) {
-                throw new ConflictHttpException('Anda sudah memiliki pesanan aktif pada grup ini.');
+                throw new BusinessException('Anda sudah memiliki pesanan aktif pada grup ini.', 409, 'DUPLICATE_ACTIVE_ORDER');
             }
 
             throw $e;
@@ -198,32 +196,32 @@ class CheckoutService
         // 2. Validasi Status Grup & Kepemilikan DRAFT
         if ($group->status === GroupStatus::DRAFT) {
             if ((int) $group->creator_user_id !== (int) $user->id) {
-                throw new HttpException(403, 'Grup DRAFT hanya dapat diakses oleh pembuatnya.');
+                throw new BusinessException('Grup DRAFT hanya dapat diakses oleh pembuatnya.', 403, 'DRAFT_GROUP_FORBIDDEN');
             }
         } elseif ($group->status === GroupStatus::OPEN) {
             if ($group->expires_at && $group->expires_at->lte($now)) {
-                throw new HttpException(422, 'Batas waktu pengumpulan peserta grup ini telah berakhir.');
+                throw new BusinessException('Batas waktu pengumpulan peserta grup ini telah berakhir.', 422, 'GROUP_EXPIRED');
             }
         } elseif ($group->status === GroupStatus::WAITING_CREDENTIALS) {
-            throw new ConflictHttpException('Maaf, kuota grup baru saja penuh.');
+            throw new BusinessException('Maaf, kuota grup baru saja penuh.', 409, 'GROUP_SLOT_FULL');
         } else {
-            throw new HttpException(422, 'Grup tidak sedang menerima pendaftaran peserta baru.');
+            throw new BusinessException('Grup tidak sedang menerima pendaftaran peserta baru.', 422, 'GROUP_NOT_OPEN');
         }
 
         // 3. Hitung Slot Terpakai via Contracts\SlotCounter
         $usedSlots = $this->slotCounter->countUsedSlots($group->id);
 
         if ($usedSlots >= $group->capacity_snapshot) {
-            throw new ConflictHttpException('Maaf, kuota grup baru saja penuh.');
+            throw new BusinessException('Maaf, kuota grup baru saja penuh.', 409, 'GROUP_SLOT_FULL');
         }
 
         // 4. Validasi Aturan Bisnis & Input
         if (empty($dto['terms_accepted'])) {
-            throw new HttpException(422, 'Anda wajib menyetujui syarat dan ketentuan layanan.');
+            throw new BusinessException('Anda wajib menyetujui syarat dan ketentuan layanan.', 422, 'TERMS_NOT_ACCEPTED');
         }
 
         if ($group->access_type_snapshot === AccessType::INVITE && empty($dto['invite_email'])) {
-            throw new HttpException(422, 'Email tujuan undangan wajib diisi untuk produk INVITE.');
+            throw new BusinessException('Email tujuan undangan wajib diisi untuk produk INVITE.', 422, 'INVITE_EMAIL_REQUIRED');
         }
 
         $paymentMethod = PaymentMethod::from($dto['payment_method']);
@@ -244,7 +242,7 @@ class CheckoutService
             $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
 
             if (bccomp((string) $lockedUser->balance, (string) $price, 2) < 0) {
-                throw new HttpException(422, 'Saldo dompet tidak mencukupi untuk menyelesaikan pembayaran.');
+                throw new BusinessException('Saldo dompet tidak mencukupi untuk menyelesaikan pembayaran.', 422, 'INSUFFICIENT_BALANCE');
             }
 
             $orderStatus = OrderStatus::PAID;
@@ -283,14 +281,14 @@ class CheckoutService
     public function cancelOrder(Order $order, User $user, ?string $reason = null): Order
     {
         if ((int) $order->user_id !== (int) $user->id) {
-            throw new HttpException(403, 'Anda tidak memiliki akses ke pesanan ini.');
+            throw new BusinessException('Anda tidak memiliki akses ke pesanan ini.', 403, 'ORDER_FORBIDDEN');
         }
 
         return DB::transaction(function () use ($order, $reason) {
             $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
             if (!in_array($lockedOrder->status, [OrderStatus::AWAITING_PAYMENT, OrderStatus::REVISION_REQUIRED])) {
-                throw new HttpException(422, 'Order yang sudah dibayar atau sedang diverifikasi tidak dapat dibatalkan mandiri.');
+                throw new BusinessException('Order yang sudah dibayar atau sedang diverifikasi tidak dapat dibatalkan mandiri.', 422, 'ORDER_CANCEL_NOT_ALLOWED');
             }
 
             $lockedOrder->update([
@@ -318,7 +316,7 @@ class CheckoutService
     public function switchToWallet(Order $order, User $user): Order
     {
         if ((int) $order->user_id !== (int) $user->id) {
-            throw new HttpException(403, 'Anda tidak memiliki akses ke pesanan ini.');
+            throw new BusinessException('Anda tidak memiliki akses ke pesanan ini.', 403, 'ORDER_FORBIDDEN');
         }
 
         return DB::transaction(function () use ($order, $user) {
@@ -327,42 +325,42 @@ class CheckoutService
             $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
             if ((int) $lockedOrder->user_id !== (int) $user->id) {
-                throw new HttpException(403, 'Anda tidak memiliki akses ke pesanan ini.');
+                throw new BusinessException('Anda tidak memiliki akses ke pesanan ini.', 403, 'ORDER_FORBIDDEN');
             }
 
             // SEC-02B: Pastikan grup masih menerima pembayaran (bukan terminal / CLOSING / sudah lewat deadline)
             if ($group->status === GroupStatus::DRAFT) {
                 if ((int) $group->creator_user_id !== (int) $user->id) {
-                    throw new HttpException(403, 'Grup DRAFT hanya dapat diakses oleh pembuatnya.');
+                    throw new BusinessException('Grup DRAFT hanya dapat diakses oleh pembuatnya.', 403, 'DRAFT_GROUP_FORBIDDEN');
                 }
             } elseif ($group->status === GroupStatus::OPEN) {
                 if ($group->expires_at && $group->expires_at->lte($now)) {
-                    throw new HttpException(422, 'Batas waktu pengumpulan peserta grup ini telah berakhir.');
+                    throw new BusinessException('Batas waktu pengumpulan peserta grup ini telah berakhir.', 422, 'GROUP_EXPIRED');
                 }
             } else {
-                throw new HttpException(422, 'Status grup sudah tidak menerima perubahan metode pembayaran.');
+                throw new BusinessException('Status grup sudah tidak menerima perubahan metode pembayaran.', 422, 'GROUP_NOT_OPEN');
             }
 
             if (!in_array($lockedOrder->status, [OrderStatus::AWAITING_PAYMENT, OrderStatus::REVISION_REQUIRED], true)) {
-                throw new HttpException(422, 'Metode pembayaran hanya dapat diubah saat menunggu pembayaran atau revisi.');
+                throw new BusinessException('Metode pembayaran hanya dapat diubah saat menunggu pembayaran atau revisi.', 422, 'SWITCH_WALLET_NOT_ALLOWED');
             }
 
             if ($lockedOrder->payment_method === PaymentMethod::WALLET) {
-                throw new HttpException(422, 'Pesanan ini sudah menggunakan metode pembayaran saldo dompet.');
+                throw new BusinessException('Pesanan ini sudah menggunakan metode pembayaran saldo dompet.', 422, 'ALREADY_WALLET');
             }
 
             if ($lockedOrder->status === OrderStatus::AWAITING_PAYMENT && $lockedOrder->hold_expires_at?->lte($now)) {
-                throw new HttpException(422, 'Batas waktu pembayaran pesanan telah habis.');
+                throw new BusinessException('Batas waktu pembayaran pesanan telah habis.', 422, 'ORDER_HOLD_EXPIRED');
             }
             if ($lockedOrder->status === OrderStatus::REVISION_REQUIRED && $lockedOrder->revision_expires_at?->lte($now)) {
-                throw new HttpException(422, 'Batas waktu revisi pembayaran telah habis.');
+                throw new BusinessException('Batas waktu revisi pembayaran telah habis.', 422, 'ORDER_REVISION_EXPIRED');
             }
 
             $lockedUser = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
             $price = $lockedOrder->price_snapshot;
 
             if (bccomp((string) $lockedUser->balance, (string) $price, 2) < 0) {
-                throw new HttpException(422, 'Saldo dompet tidak mencukupi.');
+                throw new BusinessException('Saldo dompet tidak mencukupi.', 422, 'INSUFFICIENT_BALANCE');
             }
 
             $lockedOrder->update([

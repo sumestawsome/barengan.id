@@ -1,16 +1,18 @@
-﻿import { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import AiProductGeneratorPanel from '../../components/ai/AiProductGeneratorPanel';
+import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import Card, { CardBody } from '../../components/ui/Card';
 import FileUpload from '../../components/ui/FileUpload';
 import FormField from '../../components/ui/FormField';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';
+import Skeleton from '../../components/ui/Skeleton';
 import Textarea from '../../components/ui/Textarea';
 import {
   useAdminCategories,
-  useAdminProducts,
+  useAdminProductDetail,
   useCreateAdminProduct,
   useUpdateAdminProduct,
 } from '../../features/admin-master/hooks';
@@ -21,7 +23,11 @@ export default function AdminProductFormPage() {
   const isEditing = Boolean(id);
 
   const { data: categories = [] } = useAdminCategories();
-  const { data: products = [] } = useAdminProducts();
+  const {
+    data: foundProduct,
+    isLoading: isLoadingProduct,
+    isError: isProductError,
+  } = useAdminProductDetail(id, { enabled: isEditing });
   const createProduct = useCreateAdminProduct();
   const updateProduct = useUpdateAdminProduct();
 
@@ -32,11 +38,6 @@ export default function AdminProductFormPage() {
     }));
     return [{ value: '', label: 'Pilih Kategori' }, ...dynamicOptions];
   }, [categories]);
-
-    const foundProduct = useMemo(() => {
-    if (!isEditing || !products.length) return null;
-    return products.find((item) => String(item.id) === String(id)) || null;
-  }, [isEditing, id, products]);
 
   const baseFormValues = useMemo(() => {
     if (!foundProduct) {
@@ -125,6 +126,30 @@ export default function AdminProductFormPage() {
   };
 
   const isSaving = createProduct.isPending || updateProduct.isPending;
+
+  if (isEditing && isLoadingProduct) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-10 w-56 rounded-xl" />
+        <Skeleton className="h-80 w-full rounded-xl" />
+      </div>
+    );
+  }
+
+  if (isEditing && (isProductError || !foundProduct)) {
+    return (
+      <div className="space-y-4">
+        <Alert
+          variant="danger"
+          title="Produk tidak ditemukan"
+          description={`Data produk #${id} gagal dimuat atau sudah dihapus.`}
+        />
+        <Button type="button" variant="secondary" onClick={() => navigate('/admin/products')}>
+          Kembali ke Daftar Produk
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
