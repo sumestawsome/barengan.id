@@ -631,9 +631,25 @@ class VerificationService
                     );
                 }
 
-                $idempotencyKey = "payment_credit:late_transfer:order:{$lockedOrder->id}:{$refNormalized}";
+                $idempotencyKey = "payment_credit:late_transfer:ref:{$refNormalized}";
                 $existing = WalletTransaction::where('idempotency_key', $idempotencyKey)->first();
                 if ($existing) {
+                    if ((int) $existing->order_id !== (int) $lockedOrder->id) {
+                        throw new BusinessException(
+                            'Referensi transfer bank ini sudah pernah direkonsiliasi pada order lain.',
+                            409,
+                            'BANK_REFERENCE_ALREADY_RECONCILED'
+                        );
+                    }
+
+                    if (bccomp((string) $existing->amount, number_format($amountReceived, 2, '.', ''), 2) !== 0) {
+                        throw new BusinessException(
+                            'Referensi transfer bank ini sudah digunakan dengan nominal berbeda.',
+                            409,
+                            'IDEMPOTENCY_PAYLOAD_MISMATCH'
+                        );
+                    }
+
                     return [
                         'message' => 'Rekonsiliasi transfer terlambat sudah pernah diproses sebelumnya (idempoten).',
                         'order' => $lockedOrder,

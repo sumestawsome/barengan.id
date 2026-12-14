@@ -96,6 +96,8 @@ Seluruh timestamp wajib berformat **ISO 8601 UTC** (akhiran `Z`). Frontend (`Cou
 | `GET` | `/admin/groups/{id}` | Admin | `admin-ops.php` | Detail grup & daftar peserta/order untuk provisioning |
 | `POST` | `/admin/groups/{id}/cancel` | Admin | `admin-ops.php` | Batalkan grup darurat (wajib alasan + trigger auto-refund) |
 | `POST` | `/admin/groups/{id}/correct-approval` | Admin | `admin-ops.php` | Koreksi salah approve sebelum `ACTIVE` (wajib **admin lain**) |
+| `POST` | `/admin/orders/{orderId}/reconcile-late-transfer` | Admin | `admin-ops.php` | Rekonsiliasi transfer terlambat pada order `CANCELLED` (`PAYMENT_CREDIT` idempoten per `bank_reference`) |
+| `POST` | `/admin/wallets/{userId}/adjustments` | Admin | `admin-ops.php` | Posting mutasi `ADJUSTMENT` (`CREDIT`/`DEBIT`) immutable berbasis BCMath + audit log |
 | `POST` | `/admin/provisioning/{groupId}/credentials` | Admin | `admin-ops.php` | Simpan/rotasi akun `SHARED_LOGIN` & `profile_label` |
 | `PATCH` | `/admin/provisioning/orders/{orderId}/invite` | Admin | `admin-ops.php` | Tandai undangan `INVITE` menjadi `SENT`/`FAILED` |
 | `POST` | `/admin/provisioning/{groupId}/activate` | Admin | `admin-ops.php` | Aktivasi grup -> `ACTIVE` (terkunci jika data akses belum lengkap) |

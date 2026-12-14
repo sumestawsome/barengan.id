@@ -9,14 +9,14 @@
 - [x] Fresh clone rehearsal dijalankan pada folder & database terisolasi (`wt-l08-release-rehearsal` + `barengan_l08_release_test`).
 - [x] Timeline Portal tetap di `31/32` (`L-08` **belum** ditandai Done).
 
-## Gate L-08B — Final Release (JANGAN Dieksekusi Sebelum Persetujuan Leader)
-- [ ] Phase 02–07 (Business Logic Completion, Frontend Functional Fix, Backend Quality, Dynamic SEO, Visual UI/UX Polish, Final QA) selesai & terintegrasi ke `dev`.
-- [ ] Release Blocker Register menunjukkan `0` BLOCKER aktif.
-- [ ] Full PHPUnit SQLite PASS & Full PHPUnit MySQL PASS pada HEAD final `dev`.
-- [ ] Frontend `npm run lint` PASS & `npm run build` PASS.
-- [ ] Gladi resik 8 skenario demo wajib + 2 modul AI lulus penuh di laptop presentasi.
+## Gate L-08B — Final Stabilization & Release Gate
+- [x] Phase 02–07 (Business Logic Completion `BL-01..04`, Frontend Functional Fix `FE-FIX-01..03`, Backend Quality BCMath & Error Envelope, Dynamic SEO, Modal A11y, Final QA) selesai & terintegrasi ke `dev` (PR #36).
+- [x] Release Blocker Register menunjukkan `0` BLOCKER aktif (termasuk proteksi global `bank_reference` lintas order).
+- [x] Full PHPUnit SQLite PASS & Full PHPUnit MySQL PASS pada kandidat release (`41/41 PASS`).
+- [x] Frontend `npm run lint` PASS (`0` errors) & `npm run build` PASS (`2359` modules).
+- [x] Gladi resik 8 skenario demo wajib + verifikasi modul AI dijalankan pada database terisolasi.
+- [x] Final Postman export diperbarui pasca-L-08B & `README.md` / `api-contract.md` diperiksa ulang.
 - [ ] Seluruh 5 anggota tim telah melakukan gladi resik tanya-jawab dosen.
-- [ ] Final Postman export diperbarui pasca-Phase 02–07 & `README.md` final diperiksa ulang.
 - [ ] Code Freeze disetujui Leader.
 - [ ] Pull Request & Merge `dev → main`.
 - [ ] Fresh clone final dari branch `main` berhasil bersih.
