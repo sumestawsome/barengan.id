@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, LogOut, Menu } from 'lucide-react';
 import { Link, Outlet } from 'react-router-dom';
+import DynamicSeo from '@/components/common/DynamicSeo';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
@@ -15,6 +16,7 @@ export default function AdminLayout() {
 
   return (
     <div className="min-h-screen flex bg-[#F4F6F9]">
+      <DynamicSeo title="Panel Admin" noindex />
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0">

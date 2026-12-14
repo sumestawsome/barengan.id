@@ -264,7 +264,7 @@ export default function WalletPage() {
       );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['wallet'] }),
-        queryClient.invalidateQueries({ queryKey: ['auth-me'] }),
+        queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),
       ]);
       await refetch();
       await refreshMe();

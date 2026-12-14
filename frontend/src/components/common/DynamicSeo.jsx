@@ -4,12 +4,16 @@ const DEFAULT_TITLE = 'Barengan.id — Patungan Langganan Digital Aman & Transpa
 
 function upsertMeta(attrName, attrValue, content) {
   let element = document.querySelector(`meta[${attrName}="${attrValue}"]`);
+  if (!content) {
+    if (element) element.remove();
+    return;
+  }
   if (!element) {
     element = document.createElement('meta');
     element.setAttribute(attrName, attrValue);
     document.head.appendChild(element);
   }
-  element.setAttribute('content', content || '');
+  element.setAttribute('content', content);
 }
 
 function upsertCanonical(href) {
@@ -36,6 +40,8 @@ export default function DynamicSeo({
   ogTitle,
   ogDescription,
   ogImage,
+  image,
+  slug,
   canonical,
   noindex = false,
 }) {
@@ -46,16 +52,27 @@ export default function DynamicSeo({
         : `${title} | Barengan.id`
       : DEFAULT_TITLE;
 
+    const resolvedImage = ogImage || image || '';
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const resolvedCanonical = noindex
+      ? ''
+      : canonical ||
+        (slug && origin
+          ? `${origin}/products/${encodeURIComponent(slug)}`
+          : typeof window !== 'undefined'
+            ? `${origin}${window.location.pathname}`
+            : '');
+
     document.title = resolvedTitle;
     upsertMeta('name', 'description', description);
+    upsertMeta('property', 'og:type', 'website');
     upsertMeta('property', 'og:title', ogTitle || resolvedTitle);
     upsertMeta('property', 'og:description', ogDescription || description);
-    if (ogImage) {
-      upsertMeta('property', 'og:image', ogImage);
-    }
+    upsertMeta('property', 'og:image', resolvedImage);
+    upsertMeta('property', 'og:url', resolvedCanonical);
     upsertMeta('name', 'robots', noindex ? 'noindex, nofollow' : 'index, follow');
-    upsertCanonical(canonical);
-  }, [title, description, ogTitle, ogDescription, ogImage, canonical, noindex]);
+    upsertCanonical(resolvedCanonical);
+  }, [title, description, ogTitle, ogDescription, ogImage, image, slug, canonical, noindex]);
 
   return null;
 }

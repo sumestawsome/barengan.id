@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Allow: /catalog
+Allow: /products/
+Allow: /faq
+Disallow: /admin
+Disallow: /orders
+Disallow: /wallet
+Disallow: /vault
+Disallow: /complaints
+Disallow: /checkout
+Disallow: /login
+Disallow: /register
