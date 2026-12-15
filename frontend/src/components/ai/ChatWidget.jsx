@@ -91,7 +91,7 @@ export default function ChatWidget() {
                 type="button"
                 onClick={closeChat}
                 title="Tutup chat"
-                aria-label="Tutup asisten chat"
+                aria-label="Tutup panel asisten chat"
                 className="cursor-pointer rounded-lg p-1.5 text-blue-100 transition-colors hover:bg-white/15 hover:text-white"
               >
                 <X className="h-4 w-4" />

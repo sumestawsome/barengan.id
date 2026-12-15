@@ -3,15 +3,13 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
-  Layers,
   ShieldCheck,
   Sparkles,
   Users,
 } from 'lucide-react';
 import {
+  Accordion,
   Badge,
   Button,
   Card,
@@ -19,6 +17,7 @@ import {
   Countdown,
   EmptyState,
   Heading,
+  ProductImage,
   ProgressBar,
   Skeleton,
   StatusBadge,
@@ -27,12 +26,8 @@ import {
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
 import { useProductDetail } from '@/features/catalog/hooks';
+import { formatAccessTypeLabel, formatRupiah } from '@/lib/productPresentation';
 import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
-
-function formatRupiah(amount) {
-  const num = Number(amount || 0);
-  return `Rp ${num.toLocaleString('id-ID')}`;
-}
 
 function resolveProductDetailErrorMessage(err) {
   const status = err?.response?.status;
@@ -80,7 +75,6 @@ export default function ProductDetailPage() {
   } = useProductDetail(slug);
 
   const [selectedPlanId, setSelectedPlanId] = useState(null);
-  const [openFaqIds, setOpenFaqIds] = useState([]);
 
   const plans = useMemo(() => {
     const list = Array.isArray(product?.plans) ? product.plans : [];
@@ -101,11 +95,15 @@ export default function ProductDetailPage() {
     return groups.filter((group) => group.status === 'OPEN');
   }, [activePlan]);
 
-  const toggleFaq = (id) => {
-    setOpenFaqIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
+  const faqItems = useMemo(
+    () =>
+      (Array.isArray(product?.faqs) ? product.faqs : []).map((faq, idx) => ({
+        id: faq?.id ?? `faq-${idx}`,
+        title: faq?.question || 'Pertanyaan',
+        content: faq?.answer || '-',
+      })),
+    [product]
+  );
 
   const handleAction = (mode, groupId = null) => {
     if (!product || !activePlan) return;
@@ -157,9 +155,9 @@ export default function ProductDetailPage() {
     );
   }
 
-  const accessType = activePlan?.access_type || product?.access_type || 'INVITE';
+  const accessType = activePlan?.access_type || product?.access_type || null;
+  const accessLabel = formatAccessTypeLabel(accessType);
   const categoryName = product.category?.name || product.category_name;
-  const faqs = Array.isArray(product.faqs) ? product.faqs : [];
 
   return (
     <PageContainer className="space-y-6 py-6">
@@ -195,21 +193,24 @@ export default function ProductDetailPage() {
             type="button"
             variant="secondary"
             onClick={() => navigate('/catalog')}
+            leftIcon={<ArrowLeft className="h-4 w-4" />}
           >
-            <ArrowLeft className="mr-1.5 h-4 w-4" />
             Kembali ke Katalog
           </Button>
         </div>
-        <Badge>{accessType}</Badge>
       </div>
 
-      {/* Header Produk + Thumbnail + Panduan */}
+      {/* Header Produk + Thumbnail 4:3 + Panduan */}
       <Card className="border border-slate-200 shadow-none">
-        <CardBody className="space-y-5 p-4 sm:p-6">
+        <CardBody className="space-y-6 p-5 sm:p-6">
           <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-            <div className="min-w-0 max-w-2xl space-y-3">
+            <div className="min-w-0 flex-1 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge>{accessType}</Badge>
+                {accessLabel ? (
+                  <Badge variant="primary">{accessLabel}</Badge>
+                ) : (
+                  <Badge variant="neutral">Belum Ada Paket</Badge>
+                )}
                 {categoryName ? (
                   <span className="rounded-full bg-slate-100 px-3 py-0.5 text-xs font-medium text-slate-700">
                     {categoryName}
@@ -238,20 +239,12 @@ export default function ProductDetailPage() {
               ) : null}
             </div>
 
-            {product.thumbnail_url ? (
-              <img
-                src={product.thumbnail_url}
-                alt={product.name}
-                className="h-24 w-24 shrink-0 rounded-xl border border-slate-200 object-cover sm:h-28 sm:w-28"
-              />
-            ) : (
-              <div
-                aria-label="Placeholder thumbnail produk"
-                className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-[#023E8A]"
-              >
-                <Layers className="h-8 w-8" />
-              </div>
-            )}
+            <ProductImage
+              src={product.thumbnail_url}
+              alt={product.name}
+              aspectClass="aspect-[4/3]"
+              className="w-full max-w-[300px] sm:w-64 md:w-72"
+            />
           </div>
 
           {/* Panduan Penggunaan & Tipe Akses */}
@@ -260,13 +253,15 @@ export default function ProductDetailPage() {
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-[#023E8A]" />
                 <Heading as="h2" className="text-sm font-semibold text-slate-900">
-                  Tipe Akses: {accessType}
+                  Metode Akses: {accessLabel || 'Menunggu Paket Aktif'}
                 </Heading>
               </div>
               <Text className="mt-1.5 text-xs leading-relaxed text-slate-600">
                 {accessType === 'INVITE'
                   ? 'Akses diberikan melalui undangan resmi ke akun/email peserta setelah kuota grup terpenuhi dan paket diaktifkan.'
-                  : 'Akses diberikan melalui kredensial bersama di Credential Vault dengan aturan penggunaan slot/profil yang jelas.'}
+                  : accessType === 'SHARED_LOGIN'
+                  ? 'Akses diberikan melalui kredensial bersama di Credential Vault dengan aturan penggunaan slot/profil yang jelas.'
+                  : 'Metode akses akan ditampilkan setelah paket langganan untuk produk ini tersedia.'}
               </Text>
             </div>
 
@@ -314,7 +309,7 @@ export default function ProductDetailPage() {
                         <Heading as="h3" className="text-base font-semibold text-slate-900">
                           {plan.name || `${plan.duration_days || 30} Hari`}
                         </Heading>
-                        <Badge>{plan.access_type || accessType}</Badge>
+                        <Badge>{formatAccessTypeLabel(plan.access_type || accessType) || 'Paket'}</Badge>
                       </div>
                       <Text className="text-lg font-bold tabular-nums text-[#023E8A]">
                         {formatRupiah(plan.price_per_slot)}
@@ -334,16 +329,10 @@ export default function ProductDetailPage() {
                       type="button"
                       variant={isSelected ? 'primary' : 'secondary'}
                       onClick={() => setSelectedPlanId(plan.id)}
-                      className="w-full"
+                      leftIcon={isSelected ? <CheckCircle2 className="h-4 w-4" /> : null}
+                      fullWidth
                     >
-                      {isSelected ? (
-                        <>
-                          <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                          Paket Dipilih
-                        </>
-                      ) : (
-                        'Pilih Paket Ini'
-                      )}
+                      {isSelected ? 'Paket Dipilih' : 'Pilih Paket Ini'}
                     </Button>
                   </CardBody>
                 </Card>
@@ -516,43 +505,14 @@ export default function ProductDetailPage() {
           </Text>
         </div>
 
-        {faqs.length === 0 ? (
+        {faqItems.length === 0 ? (
           <Card className="border border-slate-200 shadow-none">
             <CardBody className="p-5 text-sm text-slate-600">
               Belum ada FAQ khusus untuk produk ini.
             </CardBody>
           </Card>
         ) : (
-          <div className="space-y-2.5">
-            {faqs.map((faq, idx) => {
-              const faqId = faq.id ?? idx;
-              const isOpen = openFaqIds.includes(faqId);
-              return (
-                <Card key={faqId} className="border border-slate-200 shadow-none">
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => toggleFaq(faqId)}
-                    className="flex w-full cursor-pointer items-center justify-between gap-4 p-4 text-left"
-                  >
-                    <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900">
-                      {faq.question}
-                    </span>
-                    {isOpen ? (
-                      <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
-                    )}
-                  </button>
-                  {isOpen ? (
-                    <div className="border-t border-slate-100 px-4 pb-4 pt-3 text-sm leading-relaxed text-slate-600">
-                      {faq.answer}
-                    </div>
-                  ) : null}
-                </Card>
-              );
-            })}
-          </div>
+          <Accordion items={faqItems} />
         )}
       </section>
     </PageContainer>

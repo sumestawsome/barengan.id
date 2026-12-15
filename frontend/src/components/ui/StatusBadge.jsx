@@ -27,7 +27,8 @@ const ORDER_STATUS_MAP = {
  */
 export default function StatusBadge({ status, type = 'group', className = '' }) {
   const map = type === 'order' ? ORDER_STATUS_MAP : GROUP_STATUS_MAP;
-  const entry = map[status] || {
+  const normalized = String(status || '').trim().toUpperCase();
+  const entry = map[normalized] || {
     label: status || 'Tidak Diketahui',
     classes: 'bg-slate-100 text-slate-700',
   };
@@ -35,7 +36,7 @@ export default function StatusBadge({ status, type = 'group', className = '' }) 
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold font-sans',
+        'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold font-sans',
         entry.classes,
         className
       )}
