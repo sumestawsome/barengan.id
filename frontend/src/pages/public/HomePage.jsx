@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  Activity,
   ArrowRight,
   CreditCard,
-  Eye,
   KeyRound,
   Layers,
   PackageCheck,
@@ -14,34 +14,29 @@ import {
 import toast from 'react-hot-toast';
 import { Accordion, Alert, Button, Card, CardBody, ProductCard, Skeleton } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
-import HeroPatunganIllustration from '@/components/home/HeroPatunganIllustration';
 import { PageContainer, SectionHeader } from '@/components/layout';
 import apiClient from '@/lib/apiClient';
 
 const VALUE_PROPOSITIONS = [
   {
     icon: Wallet,
-    title: 'Berbagi Biaya Langganan',
-    description:
-      'Patungan slot resmi membuat biaya langganan layanan digital lebih ringan dan terukur setiap periode.',
+    title: 'Lebih Hemat',
+    description: 'Berbagi biaya langganan dengan peserta lainnya.',
   },
   {
     icon: Layers,
-    title: 'Slot Patungan Terorganisasi',
-    description:
-      'Setiap pesanan mengunci slot kuota secara terjadwal sehingga jumlah anggota tetap sesuai kapasitas paket.',
+    title: 'Slot Terorganisasi',
+    description: 'Setiap peserta mendapatkan slot sesuai kapasitas paket.',
   },
   {
-    icon: Eye,
-    title: 'Progres Grup Transparan',
-    description:
-      'Pantau langsung jumlah slot yang sudah lunas, tertahan, dan sisa kuota sebelum grup diaktifkan.',
+    icon: Activity,
+    title: 'Progres Transparan',
+    description: 'Pantau pembayaran dan perkembangan grup kapan saja.',
   },
   {
     icon: ShieldCheck,
-    title: 'Akses Langganan Terkelola',
-    description:
-      'Status undangan maupun kredensial akun bersama tersedia rapi di Credential Vault saat grup aktif.',
+    title: 'Akses Terkelola',
+    description: 'Dapatkan akses langganan setelah grup aktif.',
   },
 ];
 
@@ -51,21 +46,21 @@ const HOW_IT_WORKS_STEPS = [
     icon: PackageCheck,
     title: 'Pilih Paket',
     description:
-      'Temukan layanan digital yang kamu butuhkan di katalog, pilih durasi paket, lalu gabung grup terbuka atau ajukan grup baru.',
+      'Pilih layanan favorit dan bergabung atau ajukan grup patungan baru.',
   },
   {
     step: '02',
     icon: CreditCard,
-    title: 'Bayar dan Gabung',
+    title: 'Bayar dan Pantau Grup',
     description:
-      'Kunci slot dengan menyelesaikan pembayaran melalui transfer bank manual atau saldo dompet sebelum batas waktu hold berakhir.',
+      'Selesaikan pembayaran dan pantau perkembangan kuota grup.',
   },
   {
     step: '03',
     icon: KeyRound,
-    title: 'Nikmati Akses setelah Grup Aktif',
+    title: 'Nikmati Langganan',
     description:
-      'Begitu seluruh slot grup terpenuhi dan diverifikasi admin, terima undangan email atau buka kredensial langsung di Credential Vault.',
+      'Dapatkan akses melalui Credential Vault setelah grup aktif.',
   },
 ];
 
@@ -211,16 +206,16 @@ export default function HomePage() {
   };
 
   return (
-    <PageContainer className="space-y-14 py-6 sm:py-10">
+    <PageContainer className="space-y-12 py-6 sm:space-y-16 sm:py-10 lg:space-y-20">
       <DynamicSeo
         title="Barengan.id — Patungan Langganan Digital Aman & Transparan"
         description="Barengan.id membantu kamu berbagi biaya langganan digital dengan sistem reservasi slot grup yang teratur dan transparan."
       />
 
-      {/* Hero Section (2 Kolom Desktop) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-none sm:p-8 lg:p-12">
-        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
-          <div className="space-y-5 lg:col-span-6">
+      {/* Hero Section (2 Kolom Desktop: ~46% Konten / ~54% Artwork Owner) */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-none sm:p-8 lg:px-10 lg:py-10">
+        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-10">
+          <div className="space-y-5">
             <span className="inline-flex items-center gap-2 rounded-full bg-[#EBF3FE] px-3 py-1 text-xs font-semibold text-[#023E8A]">
               <Users className="h-3.5 w-3.5 shrink-0" />
               Platform Patungan Langganan Digital
@@ -230,7 +225,7 @@ export default function HomePage() {
               Langganan favorit, lebih hemat kalau barengan.
             </h1>
 
-            <div className="space-y-2 text-sm leading-relaxed sm:text-base">
+            <div className="space-y-2.5 text-sm leading-relaxed sm:text-base">
               <p className="font-medium text-slate-800">
                 Ingin menikmati layanan premium, tetapi biaya langganan sendiri terasa mahal?
               </p>
@@ -259,34 +254,39 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-6">
-            <HeroPatunganIllustration />
+          <div className="flex items-center justify-center">
+            <img
+              src="/images/hero/hero-barengan.webp"
+              alt="Ilustrasi Barengan Aja Sini — patungan layanan digital bersama"
+              className="h-auto max-h-[440px] w-full object-contain"
+            />
           </div>
         </div>
       </section>
 
-      {/* Value Proposition */}
-      <section className="space-y-6">
+      {/* Benefits Section */}
+      <section>
         <SectionHeader
-          eyebrow="Keunggulan Sistem"
-          title="Dirancang untuk Patungan yang Rapi dan Terukur"
-          subtitle="Setiap tahapan grup dikelola jelas mulai dari reservasi slot hingga aktivasi akses."
-          className="mb-0"
+          eyebrow="KENAPA BARENGAN.ID?"
+          title="Patungan lebih mudah, tanpa ribet."
+          subtitle="Nikmati proses patungan yang lebih praktis, teratur, dan transparan."
         />
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
           {VALUE_PROPOSITIONS.map((item) => {
             const Icon = item.icon;
             return (
               <Card key={item.title} className="h-full">
-                <CardBody className="space-y-3 p-5">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#EBF3FE] text-[#023E8A]">
-                    <Icon className="h-5 w-5" />
+                <CardBody className="flex h-full flex-col gap-4 p-5 sm:p-6">
+                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EBF3FE] text-[#023E8A] sm:h-14 sm:w-14">
+                    <Icon className="h-6 w-6" strokeWidth={1.75} />
                   </span>
-                  <h3 className="text-base font-bold text-slate-900">{item.title}</h3>
-                  <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
-                    {item.description}
-                  </p>
+                  <div className="space-y-1.5">
+                    <h3 className="text-base font-bold text-slate-900">{item.title}</h3>
+                    <p className="text-sm leading-relaxed text-slate-600">
+                      {item.description}
+                    </p>
+                  </div>
                 </CardBody>
               </Card>
             );
@@ -295,32 +295,33 @@ export default function HomePage() {
       </section>
 
       {/* Cara Kerja (How It Works) */}
-      <section id="cara-kerja" className="scroll-mt-24 space-y-6">
+      <section id="cara-kerja" className="scroll-mt-24">
         <SectionHeader
           eyebrow="Cara Kerja"
           title="3 Langkah Sederhana Patungan di Barengan.id"
           subtitle="Alur terstruktur dari pemilihan paket, pembayaran slot, hingga aktivasi grup bersama."
-          className="mb-0"
         />
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-5 sm:gap-6 md:grid-cols-3">
           {HOW_IT_WORKS_STEPS.map((item) => {
             const Icon = item.icon;
             return (
               <Card key={item.step} className="h-full">
-                <CardBody className="space-y-3.5 p-5 sm:p-6">
-                  <div className="flex items-center justify-between gap-2">
+                <CardBody className="flex h-full flex-col gap-4 p-5 sm:p-6">
+                  <div className="flex items-center justify-between gap-3">
                     <span className="inline-flex items-center rounded-full bg-[#EBF3FE] px-3 py-1 text-xs font-bold tracking-wide text-[#023E8A] tabular-nums">
                       LANGKAH {item.step}
                     </span>
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-[#F4F6F9] text-[#023E8A]">
-                      <Icon className="h-4 w-4" />
+                    <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200 bg-[#F4F6F9] text-[#023E8A]">
+                      <Icon className="h-6 w-6" strokeWidth={1.75} />
                     </span>
                   </div>
-                  <h3 className="text-lg font-bold text-slate-900">{item.title}</h3>
-                  <p className="text-sm leading-relaxed text-slate-600">
-                    {item.description}
-                  </p>
+                  <div className="space-y-1.5">
+                    <h3 className="text-lg font-bold text-slate-900">{item.title}</h3>
+                    <p className="text-sm leading-relaxed text-slate-600">
+                      {item.description}
+                    </p>
+                  </div>
                 </CardBody>
               </Card>
             );
@@ -329,11 +330,11 @@ export default function HomePage() {
       </section>
 
       {/* Paket Populer */}
-      <section className="space-y-6">
+      <section>
         <SectionHeader
           eyebrow="Katalog Layanan"
           title="Paket Populer"
-          subtitle="Pilih langganan digital dengan metode akses INVITE atau SHARED_LOGIN."
+          subtitle="Pilih langganan digital dengan metode akses Undangan Akun atau Akun Bersama."
           actions={
             <Button
               type="button"
@@ -344,21 +345,20 @@ export default function HomePage() {
               Lihat Semua Paket
             </Button>
           }
-          className="mb-0"
         />
 
         {featuredError ? (
-          <Alert variant="danger" title="Kendala Memuat Paket Populer">
+          <Alert variant="danger" title="Kendala Memuat Paket Populer" className="mb-5">
             {featuredError}
           </Alert>
         ) : null}
 
         {isFeaturedLoading ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             {[0, 1, 2].map((idx) => (
               <Card key={idx}>
-                <CardBody className="space-y-3 p-5">
-                  <Skeleton className="aspect-[16/10] w-full rounded-xl" />
+                <CardBody className="space-y-3 p-5 sm:p-6">
+                  <Skeleton className="aspect-[4/3] w-full rounded-xl" />
                   <Skeleton className="h-5 w-1/2" />
                   <Skeleton className="h-4 w-full" />
                   <Skeleton className="h-10 w-full rounded-lg" />
@@ -373,7 +373,7 @@ export default function HomePage() {
             </CardBody>
           </Card>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             {featuredProducts.map((product, idx) => (
               <ProductCard
                 key={product?.id ?? product?.slug ?? `featured-${idx}`}
@@ -386,12 +386,11 @@ export default function HomePage() {
       </section>
 
       {/* FAQ Section */}
-      <section id="faq" className="scroll-mt-24 space-y-6">
+      <section id="faq" className="scroll-mt-24">
         <SectionHeader
           eyebrow="Tanya Jawab"
           title="Pertanyaan yang Sering Diajukan"
           subtitle="Informasi singkat seputar alur patungan, verifikasi pembayaran, dan aturan saldo dompet."
-          className="mb-0"
         />
 
         {isFaqLoading ? (

@@ -32,49 +32,48 @@ export default function ProductCard({
         className
       )}
     >
-      <CardBody className="flex h-full flex-col justify-between gap-4 p-4 sm:p-5">
-        <div className="min-w-0 space-y-3.5">
+      <CardBody className="flex h-full flex-col justify-between gap-4 p-5 sm:p-6">
+        <div className="min-w-0 space-y-4">
           <ProductImage
             src={info.thumbnailUrl}
             alt={info.name}
-            categoryName={info.categoryName}
-            aspectClass="aspect-[16/10]"
+            aspectClass="aspect-[4/3]"
           />
 
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                {info.primaryAccessType ? (
-                  <Badge variant="primary">{info.primaryAccessType}</Badge>
+                {info.primaryAccessLabel ? (
+                  <Badge variant="primary">{info.primaryAccessLabel}</Badge>
                 ) : (
                   <Badge variant="neutral">Belum Ada Paket</Badge>
                 )}
               </div>
-              <span className="text-xs font-medium text-slate-500 truncate max-w-[140px]">
+              <span className="max-w-[150px] truncate text-xs font-medium text-slate-500">
                 {info.categoryName}
               </span>
             </div>
 
-            <h3 className="break-words text-base font-bold text-slate-900 sm:text-lg">
+            <h3 className="line-clamp-2 break-words text-base font-bold leading-snug text-slate-900 sm:text-lg">
               {info.name}
             </h3>
 
             {info.shortDescription ? (
-              <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
+              <p className="line-clamp-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
                 {info.shortDescription}
               </p>
             ) : null}
           </div>
         </div>
 
-        <div className="space-y-3 border-t border-slate-100 pt-3">
+        <div className="space-y-3 border-t border-slate-100 pt-3.5">
           {info.hasActivePlans && info.startingPrice !== null ? (
             <div className="flex items-baseline justify-between gap-2">
               <div>
                 <span className="block text-[11px] font-medium text-slate-500">
                   Mulai dari
                 </span>
-                <p className="text-base font-extrabold tabular-nums text-[#023E8A]">
+                <p className="text-base font-extrabold tabular-nums text-[#023E8A] sm:text-lg">
                   {formatRupiah(info.startingPrice)}
                   {info.durationDays ? (
                     <span className="text-xs font-medium text-slate-500">
@@ -84,13 +83,13 @@ export default function ProductCard({
                   ) : null}
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 border border-slate-200 tabular-nums">
-                <Users className="h-3 w-3 text-[#023E8A]" />
+              <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium tabular-nums text-slate-600">
+                <Users className="h-3.5 w-3.5 text-[#023E8A]" />
                 {info.activePlansCount} paket
               </span>
             </div>
           ) : (
-            <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-600">
+            <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2.5 text-xs text-slate-600">
               Belum ada paket aktif untuk produk ini.
             </div>
           )}

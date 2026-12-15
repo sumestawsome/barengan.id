@@ -8,6 +8,16 @@ export function formatRupiah(amount) {
 }
 
 /**
+ * Mengubah enum access_type API menjadi label ramah pelanggan untuk tampilan UI saja.
+ */
+export function formatAccessTypeLabel(accessType) {
+  const normalized = String(accessType || '').trim().toUpperCase();
+  if (normalized === 'INVITE') return 'Undangan Akun';
+  if (normalized === 'SHARED_LOGIN') return 'Akun Bersama';
+  return '';
+}
+
+/**
  * Menormalkan payload produk dari backend (ProductResource bersarang maupun ringkas)
  * tanpa mengubah kontrak API atau membuat harga/availability fiktif.
  */
@@ -44,24 +54,27 @@ export function normalizeProductSummary(product = {}) {
     'Langganan Digital';
 
   const hasActivePlans = activePlans.length > 0;
-  const rawStartingPrice = hasActivePlans
-    ? cheapestPlan?.price_per_slot
-    : product?.starting_price;
-  const startingPrice =
+  const rawStartingPrice = hasActivePlans ? cheapestPlan?.price_per_slot : null;
+  const parsedPrice =
     rawStartingPrice !== undefined && rawStartingPrice !== null && rawStartingPrice !== ''
       ? Number(rawStartingPrice)
       : null;
+  const startingPrice =
+    parsedPrice !== null && !Number.isNaN(parsedPrice) && parsedPrice > 0
+      ? parsedPrice
+      : null;
 
-  const durationDays = hasActivePlans
-    ? Number(cheapestPlan?.duration_days ?? 30)
-    : product?.duration_days
-    ? Number(product.duration_days)
-    : null;
+  const durationDays =
+    hasActivePlans && startingPrice !== null
+      ? Number(cheapestPlan?.duration_days ?? 30)
+      : null;
 
   const openGroupsCount = activePlans.reduce((acc, plan) => {
     const groups = Array.isArray(plan?.groups) ? plan.groups : [];
     return acc + groups.filter((g) => String(g?.status || '').toUpperCase() === 'OPEN').length;
   }, 0);
+
+  const primaryAccessType = hasActivePlans ? accessTypes[0] || null : null;
 
   return {
     id: product?.id ?? null,
@@ -71,10 +84,11 @@ export function normalizeProductSummary(product = {}) {
     thumbnailUrl: product?.thumbnail_url || null,
     categoryName,
     accessTypes,
-    primaryAccessType: accessTypes[0] || null,
+    primaryAccessType,
+    primaryAccessLabel: formatAccessTypeLabel(primaryAccessType) || null,
     hasActivePlans,
     activePlansCount: activePlans.length,
-    startingPrice: Number.isNaN(startingPrice) ? null : startingPrice,
+    startingPrice,
     durationDays,
     openGroupsCount,
   };

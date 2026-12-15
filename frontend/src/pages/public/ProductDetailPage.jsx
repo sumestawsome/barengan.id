@@ -26,12 +26,8 @@ import {
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
 import { useProductDetail } from '@/features/catalog/hooks';
+import { formatAccessTypeLabel, formatRupiah } from '@/lib/productPresentation';
 import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
-
-function formatRupiah(amount) {
-  const num = Number(amount || 0);
-  return `Rp ${num.toLocaleString('id-ID')}`;
-}
 
 function resolveProductDetailErrorMessage(err) {
   const status = err?.response?.status;
@@ -159,7 +155,8 @@ export default function ProductDetailPage() {
     );
   }
 
-  const accessType = activePlan?.access_type || product?.access_type || 'INVITE';
+  const accessType = activePlan?.access_type || product?.access_type || null;
+  const accessLabel = formatAccessTypeLabel(accessType);
   const categoryName = product.category?.name || product.category_name;
 
   return (
@@ -201,16 +198,19 @@ export default function ProductDetailPage() {
             Kembali ke Katalog
           </Button>
         </div>
-        <Badge variant="primary">{accessType}</Badge>
       </div>
 
-      {/* Header Produk + Thumbnail + Panduan */}
+      {/* Header Produk + Thumbnail 4:3 + Panduan */}
       <Card className="border border-slate-200 shadow-none">
-        <CardBody className="space-y-5 p-4 sm:p-6">
+        <CardBody className="space-y-6 p-5 sm:p-6">
           <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-            <div className="min-w-0 max-w-2xl space-y-3">
+            <div className="min-w-0 flex-1 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="primary">{accessType}</Badge>
+                {accessLabel ? (
+                  <Badge variant="primary">{accessLabel}</Badge>
+                ) : (
+                  <Badge variant="neutral">Belum Ada Paket</Badge>
+                )}
                 {categoryName ? (
                   <span className="rounded-full bg-slate-100 px-3 py-0.5 text-xs font-medium text-slate-700">
                     {categoryName}
@@ -242,10 +242,8 @@ export default function ProductDetailPage() {
             <ProductImage
               src={product.thumbnail_url}
               alt={product.name}
-              categoryName={categoryName}
-              size="sm"
-              aspectClass="aspect-square"
-              className="h-24 w-24 sm:h-28 sm:w-28"
+              aspectClass="aspect-[4/3]"
+              className="w-full max-w-[300px] sm:w-64 md:w-72"
             />
           </div>
 
@@ -255,13 +253,15 @@ export default function ProductDetailPage() {
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-[#023E8A]" />
                 <Heading as="h2" className="text-sm font-semibold text-slate-900">
-                  Tipe Akses: {accessType}
+                  Metode Akses: {accessLabel || 'Menunggu Paket Aktif'}
                 </Heading>
               </div>
               <Text className="mt-1.5 text-xs leading-relaxed text-slate-600">
                 {accessType === 'INVITE'
                   ? 'Akses diberikan melalui undangan resmi ke akun/email peserta setelah kuota grup terpenuhi dan paket diaktifkan.'
-                  : 'Akses diberikan melalui kredensial bersama di Credential Vault dengan aturan penggunaan slot/profil yang jelas.'}
+                  : accessType === 'SHARED_LOGIN'
+                  ? 'Akses diberikan melalui kredensial bersama di Credential Vault dengan aturan penggunaan slot/profil yang jelas.'
+                  : 'Metode akses akan ditampilkan setelah paket langganan untuk produk ini tersedia.'}
               </Text>
             </div>
 
@@ -309,7 +309,7 @@ export default function ProductDetailPage() {
                         <Heading as="h3" className="text-base font-semibold text-slate-900">
                           {plan.name || `${plan.duration_days || 30} Hari`}
                         </Heading>
-                        <Badge>{plan.access_type || accessType}</Badge>
+                        <Badge>{formatAccessTypeLabel(plan.access_type || accessType) || 'Paket'}</Badge>
                       </div>
                       <Text className="text-lg font-bold tabular-nums text-[#023E8A]">
                         {formatRupiah(plan.price_per_slot)}

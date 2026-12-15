@@ -23,8 +23,8 @@ const DEFAULT_CATEGORIES = [{ slug: '', name: 'Semua Kategori' }];
 
 const ACCESS_TYPE_OPTIONS = [
   { value: '', label: 'Semua Tipe Akses' },
-  { value: 'INVITE', label: 'Invite Email (INVITE)' },
-  { value: 'SHARED_LOGIN', label: 'Shared Login (SHARED_LOGIN)' },
+  { value: 'INVITE', label: 'Undangan Akun (INVITE)' },
+  { value: 'SHARED_LOGIN', label: 'Akun Bersama (SHARED_LOGIN)' },
 ];
 
 function resolveCatalogErrorMessage(err) {
@@ -174,10 +174,10 @@ export default function CatalogPage() {
   };
 
   return (
-    <PageContainer className="space-y-6 py-6 sm:py-8">
+    <PageContainer className="space-y-6 py-6 sm:space-y-8 sm:py-8">
       <DynamicSeo
         title="Katalog Paket Patungan — Barengan.id"
-        description="Cari dan filter paket langganan digital berdasarkan kategori dan tipe akses INVITE atau SHARED_LOGIN."
+        description="Cari dan filter paket langganan digital berdasarkan kategori dan tipe akses Undangan Akun atau Akun Bersama."
       />
 
       <PageHeader
@@ -204,9 +204,9 @@ export default function CatalogPage() {
 
       {/* Filter & Pencarian */}
       <Card>
-        <CardBody className="p-4 sm:p-5">
-          <div className="grid gap-4 md:grid-cols-3">
-            <FormField label="Cari Layanan" htmlFor="catalog-search">
+        <CardBody className="p-5 sm:p-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
+            <FormField label="Cari Layanan" htmlFor="catalog-search" className="sm:col-span-2 lg:col-span-6">
               <Input
                 id="catalog-search"
                 type="text"
@@ -216,7 +216,7 @@ export default function CatalogPage() {
               />
             </FormField>
 
-            <FormField label="Kategori" htmlFor="catalog-category">
+            <FormField label="Kategori" htmlFor="catalog-category" className="lg:col-span-3">
               <Select
                 id="catalog-category"
                 value={categorySlug}
@@ -225,7 +225,7 @@ export default function CatalogPage() {
               />
             </FormField>
 
-            <FormField label="Tipe Akses" htmlFor="catalog-access-type">
+            <FormField label="Tipe Akses" htmlFor="catalog-access-type" className="lg:col-span-3">
               <Select
                 id="catalog-access-type"
                 value={accessType}
@@ -239,11 +239,11 @@ export default function CatalogPage() {
 
       {/* Grid Produk */}
       {isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
           {[0, 1, 2].map((idx) => (
             <Card key={idx}>
-              <CardBody className="space-y-3 p-5">
-                <Skeleton className="aspect-[16/10] w-full rounded-xl" />
+              <CardBody className="space-y-3 p-5 sm:p-6">
+                <Skeleton className="aspect-[4/3] w-full rounded-xl" />
                 <Skeleton className="h-5 w-1/2" />
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-10 w-full rounded-lg" />
@@ -262,7 +262,7 @@ export default function CatalogPage() {
           }
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
           {products.map((product, idx) => (
             <ProductCard
               key={product?.id ?? product?.slug ?? `product-${idx}`}

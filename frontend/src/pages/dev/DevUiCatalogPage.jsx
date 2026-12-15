@@ -556,7 +556,7 @@ export default function DevUiCatalogPage() {
                     slug: 'spotify-family-demo',
                     name: 'Spotify Family',
                     category: { name: 'Musik' },
-                    description: 'Nikmati musik bebas iklan dengan kuota patungan terverifikasi.',
+                    short_description: 'Nikmati musik bebas iklan dengan kuota patungan terverifikasi.',
                     plans: [
                       { id: 1, name: '1 Bulan', price_per_slot: 24000, duration_days: 30, access_type: 'INVITE', is_active: true },
                     ],
@@ -564,9 +564,9 @@ export default function DevUiCatalogPage() {
                   }}
                 />
                 <div className="space-y-2">
-                  <ProductImage name="YouTube Premium" categoryName="Streaming" />
+                  <ProductImage alt="YouTube Premium" />
                   <Text variant="caption">
-                    Aspect-locked 16:10 + fallback inisial Clean Flat ketika thumbnail kosong atau gagal dimuat.
+                    Aspect-locked 4:3 dengan object-contain dan fallback inisial Clean Flat ketika thumbnail kosong atau gagal dimuat.
                   </Text>
                 </div>
               </CardBody>

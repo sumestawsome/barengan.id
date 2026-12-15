@@ -13,15 +13,26 @@ export default function SectionHeader({
   className = '',
 }) {
   return (
-    <div className={cn('flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6', className)}>
-      <div className="space-y-1">
+    <div
+      className={cn(
+        'mb-6 flex flex-col justify-between gap-4 sm:mb-8 sm:flex-row sm:items-end',
+        className
+      )}
+    >
+      <div className="min-w-0 max-w-2xl">
         {eyebrow ? (
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#023E8A]">{eyebrow}</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#023E8A]">
+            {eyebrow}
+          </p>
         ) : null}
         <Heading as="h2">{title}</Heading>
-        {subtitle ? <Text variant="muted">{subtitle}</Text> : null}
+        {subtitle ? (
+          <Text variant="muted" className="mt-2.5 leading-relaxed">
+            {subtitle}
+          </Text>
+        ) : null}
       </div>
-      {actions ? <div className="flex items-center gap-2.5 shrink-0">{actions}</div> : null}
+      {actions ? <div className="flex shrink-0 items-center gap-2.5">{actions}</div> : null}
     </div>
   );
 }
