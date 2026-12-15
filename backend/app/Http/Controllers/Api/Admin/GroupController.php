@@ -28,7 +28,7 @@ class GroupController extends Controller
     {
         $query = Group::with(['plan.product', 'credential'])
             ->withCount([
-                'orders as paid_count' => fn ($q) => $q->where('status', 'PAID'),
+                'orders as paid_count' => fn ($q) => $q->whereIn('status', ['PAID', 'ACTIVE', 'COMPLETED']),
                 'orders as active_count' => fn ($q) => $q->where('status', 'ACTIVE'),
             ])
             ->latest('id');

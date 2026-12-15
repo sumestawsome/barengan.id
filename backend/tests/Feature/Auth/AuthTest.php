@@ -137,4 +137,33 @@ class AuthTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('status', 'success');
     }
+
+    public function test_register_persists_phone_number_and_rejects_invalid_phone_format(): void
+    {
+        $invalidRes = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Phone Invalid',
+            'email' => 'invalid-phone@example.com',
+            'phone' => 'invalid-alpha!!',
+            'password' => 'password123',
+        ]);
+
+        $invalidRes->assertStatus(422)
+            ->assertJsonValidationErrors(['phone']);
+
+        $validRes = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Phone Valid',
+            'email' => 'valid-phone@example.com',
+            'phone' => '0812 3456 7890',
+            'password' => 'password123',
+        ]);
+
+        $validRes->assertStatus(201)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.user.phone', '081234567890');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'valid-phone@example.com',
+            'phone' => '081234567890',
+        ]);
+    }
 }

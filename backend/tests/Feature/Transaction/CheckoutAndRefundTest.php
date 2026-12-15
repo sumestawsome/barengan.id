@@ -452,4 +452,72 @@ class CheckoutAndRefundTest extends TestCase
             'status' => PaymentProofStatus::PENDING->value,
         ]);
     }
+
+    public function test_order_show_returns_group_paid_count_and_masked_members_after_wallet_checkout(): void
+    {
+        $admin = $this->createUser(UserRole::ADMIN->value, 'admin-show-progress@barengan.test');
+        $customer = User::factory()->create([
+            'name' => 'Budi Santoso',
+            'email' => 'budi-progress@barengan.test',
+            'role' => UserRole::CUSTOMER->value,
+            'balance' => 60000,
+        ]);
+
+        $plan = $this->createPlan(capacity: 5, price: 15000, accessType: AccessType::SHARED_LOGIN->value);
+        $group = $this->createGroup($plan, $admin, GroupStatus::OPEN->value);
+
+        Sanctum::actingAs($customer);
+        $checkoutRes = $this->postJson('/api/v1/checkout', [
+            'group_id' => $group->id,
+            'payment_method' => PaymentMethod::WALLET->value,
+            'terms_accepted' => true,
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+
+        $checkoutRes->assertStatus(201);
+        $orderId = $checkoutRes->json('data.id');
+
+        $showRes = $this->getJson("/api/v1/orders/{$orderId}");
+        $showRes->assertStatus(200)
+            ->assertJsonPath('data.group.paid_count', 1)
+            ->assertJsonPath('data.group.remaining_slots', 4)
+            ->assertJsonPath('data.group.members.0.masked_name', 'B*** S***')
+            ->assertJsonMissing(['email' => 'budi-progress@barengan.test']);
+    }
+
+    public function test_admin_verification_queue_includes_price_snapshot_private_proof_auth_and_bcmath_overpayment(): void
+    {
+        Storage::fake('private');
+
+        $admin = $this->createUser(UserRole::ADMIN->value, 'admin-verif-r01@barengan.test');
+        $customer = $this->createUser(UserRole::CUSTOMER->value, 'buyer-verif-r01@barengan.test', balance: 0);
+
+        $plan = $this->createPlan(capacity: 4, price: 25000, accessType: AccessType::SHARED_LOGIN->value);
+        $group = $this->createGroup($plan, $admin, GroupStatus::OPEN->value);
+        $order = $this->createOrder($group, $customer, OrderStatus::PENDING_VERIFICATION->value, PaymentMethod::BANK_TRANSFER->value);
+        $proof = $this->createPaymentProof($order, $customer, 25000.75);
+
+        Sanctum::actingAs($customer);
+        $this->getJson("/api/v1/admin/proofs/{$proof->id}/image")->assertStatus(403);
+
+        Sanctum::actingAs($admin);
+        $queueRes = $this->getJson('/api/v1/admin/verifications');
+        $queueRes->assertStatus(200)
+            ->assertJsonPath('data.0.order.order_code', $order->order_code)
+            ->assertJsonPath('data.0.order.price_snapshot', '25000.00')
+            ->assertJsonPath('data.0.order.group.code', $group->code);
+
+        $this->get("/api/v1/admin/proofs/{$proof->id}/image")->assertStatus(200);
+        $this->get('/api/v1/admin/proofs/999999/image')->assertStatus(404);
+
+        $approveRes = $this->postJson("/api/v1/admin/verifications/{$proof->id}/approve", [
+            'amount_received' => 25000.75,
+        ]);
+
+        $approveRes->assertStatus(200)
+            ->assertJsonPath('data.overpayment_credited', '0.75');
+
+        $customer->refresh();
+        $this->assertSame('0.75', number_format((float) $customer->balance, 2, '.', ''));
+    }
 }

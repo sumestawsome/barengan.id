@@ -146,18 +146,30 @@ export default function OrdersPage() {
     queryFn: () => fetchOrders({ page: currentPage, status: activeTab }),
   });
 
-  const { data: activeOrders = [] } = useQuery({
-    queryKey: ['orders', 'active-banner'],
-    queryFn: fetchActiveOrdersForBanner,
-  });
-
-  const orders = useMemo(() => ordersResult?.items ?? [], [ordersResult]);
   const meta = ordersResult?.meta ?? {
     currentPage,
     lastPage: 1,
     perPage: 12,
-    total: orders.length,
+    total: 0,
   };
+  const canReuseOrdersForBanner =
+    Boolean(ordersResult) &&
+    currentPage === 1 &&
+    meta.lastPage <= 1 &&
+    ['ALL', 'ACTIVE'].includes(activeTab);
+
+  const { data: fetchedActiveOrders = [] } = useQuery({
+    queryKey: ['orders', 'active-banner'],
+    queryFn: fetchActiveOrdersForBanner,
+    enabled: Boolean(ordersResult) && !canReuseOrdersForBanner,
+    staleTime: 60 * 1000,
+  });
+
+  const orders = useMemo(() => ordersResult?.items ?? [], [ordersResult]);
+  const activeOrders = useMemo(
+    () => (canReuseOrdersForBanner ? orders : fetchedActiveOrders),
+    [canReuseOrdersForBanner, orders, fetchedActiveOrders]
+  );
 
   const expiringActiveOrders = useMemo(() => {
     const nowMs = getSyncedNowMs(countdownCtx);

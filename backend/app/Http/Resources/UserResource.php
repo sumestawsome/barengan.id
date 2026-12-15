@@ -19,6 +19,7 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
+            'phone' => $this->phone,
             'role' => $this->role instanceof BackedEnum ? $this->role->value : $this->role,
             'balance' => (string) ($this->balance ?? '0.00'),
             'created_at' => $this->created_at?->toIso8601String(),

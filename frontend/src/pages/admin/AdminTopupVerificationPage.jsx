@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Alert from '@/components/ui/Alert';
 import Button from '@/components/ui/Button';
@@ -60,6 +60,28 @@ function formatDeadline(item) {
   });
 }
 
+function resolveTopupProof(item) {
+  if (Array.isArray(item?.payment_proofs) && item.payment_proofs.length > 0) {
+    return item.payment_proofs[0];
+  }
+  return item?.payment_proof || null;
+}
+
+function resolveTopupProofId(item) {
+  const proof = resolveTopupProof(item);
+  return item?.proof_id || item?.topup_proof_id || proof?.id || null;
+}
+
+function isPdfProofPath(filePath) {
+  return String(filePath || '').toLowerCase().endsWith('.pdf');
+}
+
+function clearPreviewObjectUrl(urlToRevoke) {
+  if (urlToRevoke) {
+    URL.revokeObjectURL(urlToRevoke);
+  }
+}
+
 export default function AdminTopupVerificationPage() {
   const { data: topupQueue = [], isLoading } = useTopupVerificationQueue();
   const approveMutation = useApproveTopupVerification();
@@ -91,7 +113,7 @@ export default function AdminTopupVerificationPage() {
     const filtered = topupQueue.filter((item) => {
       if (!q) return true;
       const refCode = String(
-        item.topup_code || item.reference_code || item.id || ''
+        item.topup_code || item.reference_id || item.reference_code || item.id || ''
       ).toLowerCase();
       const userName = String(
         item.user?.name || item.customer_name || ''
@@ -104,12 +126,6 @@ export default function AdminTopupVerificationPage() {
       (a, b) => getDeadlineTimestamp(a) - getDeadlineTimestamp(b)
     );
   }, [topupQueue, searchQuery]);
-
-  function clearPreviewObjectUrl(urlToRevoke) {
-    if (urlToRevoke) {
-      URL.revokeObjectURL(urlToRevoke);
-    }
-  }
 
   useEffect(() => {
     return () => {
@@ -127,9 +143,13 @@ export default function AdminTopupVerificationPage() {
     setPreviewUrl('');
 
     try {
-      const proofId = item.proof_id || item.topup_proof_id || item.id;
+      const proofId = resolveTopupProofId(item);
       const customEndpoint =
         item.proof_image_endpoint || item.image_endpoint || '';
+      if (!proofId && !customEndpoint) {
+        setPreviewError('Berkas bukti transfer top-up tidak ditemukan.');
+        return;
+      }
       const objectUrl = await fetchPrivateProofImageBlobUrl(
         proofId,
         customEndpoint
@@ -333,10 +353,13 @@ export default function AdminTopupVerificationPage() {
                   </tr>
                 ) : (
                   sortedQueue.map((item, idx) => {
+                    const proof = resolveTopupProof(item);
                     const expectedAmount = Number(
                       item.amount_expected ?? item.expected_amount ?? item.amount ?? 0
                     );
-                    const isDuplicateHash = Boolean(item.is_duplicate_hash);
+                    const isDuplicateHash = Boolean(
+                      proof?.is_duplicate_hash ?? item.is_duplicate_hash
+                    );
                     const statusVal = item.status || 'PENDING';
 
                     return (
@@ -348,7 +371,7 @@ export default function AdminTopupVerificationPage() {
 
                         <td className="px-3 py-3">
                           <p className="font-medium text-slate-900">
-                            {item.topup_code || item.reference_code || `Top-Up #${item.id}`}
+                            {item.topup_code || item.reference_id || item.reference_code || `Top-Up #${item.id}`}
                           </p>
                           <p className="text-xs text-slate-600">
                             {item.user?.name || item.customer_name || '-'}
@@ -419,12 +442,12 @@ export default function AdminTopupVerificationPage() {
         onClose={handleClosePreview}
         title={
           previewItem
-            ? `Preview Bukti Top-Up — ${previewItem.topup_code || `Top-Up #${previewItem.id}`}`
+            ? `Preview Bukti Top-Up — ${previewItem.topup_code || previewItem.reference_id || `Top-Up #${previewItem.id}`}`
             : 'Preview Bukti Top-Up'
         }
       >
         <div className="space-y-4">
-          {previewItem?.is_duplicate_hash && (
+          {Boolean(resolveTopupProof(previewItem)?.is_duplicate_hash ?? previewItem?.is_duplicate_hash) && (
             <div className="flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 p-3">
               <span className="inline-flex items-center rounded-md bg-rose-600 px-2 py-0.5 text-xs font-bold text-white">
                 DUPLICATE_HASH
@@ -445,11 +468,19 @@ export default function AdminTopupVerificationPage() {
             </Alert>
           ) : previewUrl ? (
             <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
-              <img
-                src={previewUrl}
-                alt="Bukti Transfer Top-Up"
-                className="max-h-[420px] w-full object-contain"
-              />
+              {isPdfProofPath(resolveTopupProof(previewItem)?.file_path || previewItem?.file_path) ? (
+                <iframe
+                  title="Bukti Transfer Top-Up PDF"
+                  src={previewUrl}
+                  className="h-[420px] w-full"
+                />
+              ) : (
+                <img
+                  src={previewUrl}
+                  alt="Bukti Transfer Top-Up"
+                  className="max-h-[420px] w-full object-contain"
+                />
+              )}
             </div>
           ) : null}
 

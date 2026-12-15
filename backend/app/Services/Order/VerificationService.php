@@ -163,8 +163,9 @@ class VerificationService
         array $oldOrderState
     ): array {
         $now = now('UTC');
-        $price = (float) $order->price_snapshot;
-        if ($amountReceived < $price) {
+        $priceDecimal = number_format((float) $order->price_snapshot, 2, '.', '');
+        $receivedDecimal = number_format($amountReceived, 2, '.', '');
+        if (bccomp($receivedDecimal, $priceDecimal, 2) < 0) {
             throw new BusinessException('Nominal diterima kurang dari harga tagihan. Gunakan opsi Reject untuk kurang bayar.', 422);
         }
 
@@ -253,12 +254,13 @@ class VerificationService
             'paid_at' => now('UTC'),
         ]);
 
-        // Cek kelebihan bayar (Overpayment)
-        $overpayment = round($amountReceived - $price, 2);
-        if ($overpayment > 0) {
+        // Cek kelebihan bayar (Overpayment) menggunakan presisi BCMath
+        $overpaymentDecimal = bcsub($receivedDecimal, $priceDecimal, 2);
+        $overpayment = (float) $overpaymentDecimal;
+        if (bccomp($overpaymentDecimal, '0.00', 2) > 0) {
             $this->walletService->postLedgerCredit(
                 $order->user,
-                $overpayment,
+                $overpaymentDecimal,
                 WalletTransactionType::PAYMENT_CREDIT,
                 "payment_credit:proof:{$proof->id}",
                 $order->id,
@@ -270,6 +272,8 @@ class VerificationService
         $group = $this->groupLifecycleService->activateDraftToOpen($group);
         $this->groupLifecycleService->checkAndMarkFull($group);
 
+        $hasOverpayment = bccomp($overpaymentDecimal, '0.00', 2) > 0;
+
         $this->auditLogger->log(
             $admin->id,
             'APPROVE_PROOF',
@@ -277,10 +281,10 @@ class VerificationService
             (string) $order->id,
             $oldOrderState,
             $order->fresh()->toArray(),
-            $overpayment > 0 ? "Disetujui dengan kelebihan bayar Rp {$overpayment}" : 'Pembayaran disetujui.'
+            $hasOverpayment ? "Disetujui dengan kelebihan bayar Rp {$overpaymentDecimal}" : 'Pembayaran disetujui.'
         );
 
-        $msg = $overpayment > 0
+        $msg = $hasOverpayment
             ? 'Pembayaran disetujui. Kelebihan Rp ' . number_format($overpayment, 0, ',', '.') . ' dikreditkan ke saldo customer.'
             : 'Pembayaran disetujui.';
 
@@ -288,7 +292,7 @@ class VerificationService
             'message' => $msg,
             'order' => $order->fresh(),
             'group' => $group->fresh(),
-            'overpayment_credited' => number_format($overpayment, 2, '.', ''),
+            'overpayment_credited' => $overpaymentDecimal,
         ];
     }
 

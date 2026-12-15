@@ -35,15 +35,19 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
 
-  const refreshMe = useCallback(async () => {
+  const refreshMe = useCallback(async ({ blocking = false } = {}) => {
     const activeToken = localStorage.getItem(TOKEN_STORAGE_KEY);
     if (!activeToken) {
+      setToken(null);
       setUser(null);
       setIsLoading(false);
       return null;
     }
 
-    setIsLoading(true);
+    setToken(activeToken);
+    if (blocking) {
+      setIsLoading(true);
+    }
     try {
       const response = await apiClient.get('/auth/me');
       const userData = response.data?.data ?? null;
@@ -119,6 +123,22 @@ export function AuthProvider({ children }) {
     return userData;
   }, [queryClient]);
 
+  const register = useCallback(async (payloadInput) => {
+    clearPrivateSessionCaches(queryClient);
+    const response = await apiClient.post('/auth/register', payloadInput);
+    const payload = response.data?.data || {};
+    const newToken = payload.token || response.data?.token;
+    const userData = payload.user || null;
+
+    if (newToken) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
+      setToken(newToken);
+    }
+    setUser(userData);
+    setIsLoading(false);
+    return userData;
+  }, [queryClient]);
+
   const logout = useCallback(async () => {
     try {
       if (localStorage.getItem(TOKEN_STORAGE_KEY)) {
@@ -143,10 +163,11 @@ export function AuthProvider({ children }) {
       isAuthenticated: Boolean(token && user),
       isLoading,
       login,
+      register,
       logout,
       refreshMe,
     }),
-    [token, user, isLoading, login, logout, refreshMe]
+    [token, user, isLoading, login, register, logout, refreshMe]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

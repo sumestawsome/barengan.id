@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -22,6 +22,7 @@ import {
 } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
+import { useAuth } from '@/context/AuthContext';
 import apiClient from '@/lib/apiClient';
 
 const ALLOWED_MIME_TYPES = [
@@ -88,15 +89,15 @@ async function fetchOrderDetail(orderId) {
   return response?.data?.data ?? response?.data ?? null;
 }
 
-async function fetchCurrentUser() {
-  const response = await apiClient.get('/auth/me');
-  return response?.data?.data ?? response?.data ?? null;
-}
-
 export default function PaymentPage() {
   const { orderId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user: currentUser, refreshMe } = useAuth();
+
+  useEffect(() => {
+    refreshMe();
+  }, [refreshMe]);
 
   const {
     data: order,
@@ -108,13 +109,12 @@ export default function PaymentPage() {
     queryKey: ['order', orderId],
     queryFn: () => fetchOrderDetail(orderId),
     enabled: Boolean(orderId),
-    refetchInterval: 15000,
-  });
-
-  const { data: currentUser } = useQuery({
-    queryKey: ['auth', 'me'],
-    queryFn: fetchCurrentUser,
-    retry: false,
+    retry: (failureCount, err) => {
+      const status = err?.response?.status;
+      if ([401, 403, 404, 422, 429].includes(status)) return false;
+      return failureCount < 1;
+    },
+    refetchInterval: (query) => (query.state.status === 'error' ? false : 15000),
   });
 
   const [proofFile, setProofFile] = useState(null);
@@ -271,7 +271,8 @@ export default function PaymentPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['order', orderId] }),
         queryClient.invalidateQueries({ queryKey: ['orders'] }),
-        queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),
+        queryClient.invalidateQueries({ queryKey: ['wallet'] }),
+        refreshMe(),
       ]);
       navigate(`/dashboard/orders/${orderId}`);
     },

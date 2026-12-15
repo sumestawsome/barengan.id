@@ -526,4 +526,67 @@ class ProductCatalogTest extends TestCase
         $this->assertLessThanOrEqual(8, $showQueries, "N+1 terdeteksi pada getPublishedProductBySlug: {$showQueries} query.");
         $this->assertLessThanOrEqual(8, $availabilityQueries, "N+1 terdeteksi pada getPublicSummaryWithSlots: {$availabilityQueries} query.");
     }
+
+    public function test_public_faqs_includes_general_faqs_and_published_product_faqs_but_hides_draft_product_faqs(): void
+    {
+        $category = Category::create([
+            'name' => 'Utilitas',
+            'slug' => 'utilitas-faq',
+        ]);
+
+        $publishedProduct = Product::create([
+            'category_id' => $category->id,
+            'name' => 'Spotify Family FAQ',
+            'slug' => 'spotify-family-faq',
+            'short_description' => 'Musik bersama',
+            'description' => 'Spotify Family resmi',
+            'usage_guide' => 'Terima invite email',
+            'publish_status' => ProductStatus::PUBLISHED,
+        ]);
+
+        $draftProduct = Product::create([
+            'category_id' => $category->id,
+            'name' => 'Draft Hidden Product',
+            'slug' => 'draft-hidden-faq',
+            'short_description' => 'Draft',
+            'description' => 'Draft',
+            'usage_guide' => 'Draft',
+            'publish_status' => ProductStatus::DRAFT,
+        ]);
+
+        Faq::create([
+            'product_id' => null,
+            'question' => 'Bagaimana cara bergabung grup umum?',
+            'answer' => 'Pilih layanan lalu klik Gabung Grup Ini.',
+            'sort_order' => 1,
+        ]);
+
+        Faq::create([
+            'product_id' => $publishedProduct->id,
+            'question' => 'Apakah Spotify memakai alamat yang sama?',
+            'answer' => 'Panduan alamat dikirim via Credential Vault.',
+            'sort_order' => 2,
+        ]);
+
+        Faq::create([
+            'product_id' => $draftProduct->id,
+            'question' => 'FAQ Draft Tersembunyi',
+            'answer' => 'Tidak boleh tampil publik.',
+            'sort_order' => 3,
+        ]);
+
+        $allFaqsRes = $this->getJson('/api/v1/public/faqs');
+        $allFaqsRes->assertStatus(200)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.product_id', null)
+            ->assertJsonPath('data.0.question', 'Bagaimana cara bergabung grup umum?')
+            ->assertJsonPath('data.1.product_id', $publishedProduct->id)
+            ->assertJsonMissing(['question' => 'FAQ Draft Tersembunyi']);
+
+        $filteredRes = $this->getJson('/api/v1/public/faqs?product=' . $publishedProduct->slug);
+        $filteredRes->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.question', 'Apakah Spotify memakai alamat yang sama?');
+    }
 }

@@ -103,7 +103,12 @@ export default function OrderDetailPage() {
     queryKey: ['order', id],
     queryFn: () => fetchOrderDetail(id),
     enabled: Boolean(id),
-    refetchInterval: 15000,
+    retry: (failureCount, err) => {
+      const status = err?.response?.status;
+      if ([401, 403, 404, 422, 429].includes(status)) return false;
+      return failureCount < 1;
+    },
+    refetchInterval: (query) => (query.state.status === 'error' ? false : 15000),
   });
 
   const groupInfo = useMemo(() => {
@@ -184,10 +189,12 @@ export default function OrderDetailPage() {
       0
   );
   const orderStatus = String(order.status || '').toUpperCase();
+  const isPaidOrFulfilledOrder = ['PAID', 'ACTIVE', 'COMPLETED'].includes(orderStatus);
   const showPayAction = ['AWAITING_PAYMENT', 'REVISION_REQUIRED'].includes(orderStatus);
   const canAccessVault =
     ['ACTIVE', 'COMPLETED'].includes(orderStatus) ||
-    ['ACTIVE', 'WAITING_CREDENTIALS'].includes(String(groupInfo.status || '').toUpperCase());
+    (isPaidOrFulfilledOrder &&
+      ['ACTIVE', 'WAITING_CREDENTIALS'].includes(String(groupInfo.status || '').toUpperCase()));
   const canSubmitComplaint = ['ACTIVE', 'COMPLETED'].includes(orderStatus);
 
   return (

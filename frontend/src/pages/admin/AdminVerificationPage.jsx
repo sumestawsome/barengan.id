@@ -30,26 +30,59 @@ function formatRupiah(value) {
   }).format(Number(value || 0));
 }
 
-function getDeadlineTimestamp(item) {
-  const rawDate =
+function resolveDeadlineRaw(item) {
+  return (
     item?.deadline_at ||
+    item?.order?.revision_expires_at ||
+    item?.order?.hold_expires_at ||
+    item?.order?.group?.grace_ends_at ||
+    item?.order?.group?.expires_at ||
     item?.hold_expires_at ||
     item?.expires_at ||
     item?.group?.deadline_at ||
-    item?.created_at ||
-    null;
+    null
+  );
+}
+
+function resolveExpectedAmount(item) {
+  return Number(
+    item?.amount_expected ??
+      item?.expected_amount ??
+      item?.order?.price_snapshot ??
+      item?.order?.group?.price_snapshot ??
+      item?.amount ??
+      0
+  );
+}
+
+function resolveOrderCode(item) {
+  return (
+    item?.order_code ||
+    item?.order?.order_code ||
+    item?.order?.code ||
+    `Order #${item?.order_id || item?.id}`
+  );
+}
+
+function resolveGroupLabel(item) {
+  return (
+    item?.group?.code ||
+    item?.order?.group?.code ||
+    item?.group?.name ||
+    item?.plan?.name ||
+    ''
+  );
+}
+
+function getDeadlineTimestamp(item) {
+  const rawDate = resolveDeadlineRaw(item) || item?.created_at || null;
   if (!rawDate) return Number.MAX_SAFE_INTEGER;
   const ts = new Date(rawDate).getTime();
   return Number.isNaN(ts) ? Number.MAX_SAFE_INTEGER : ts;
 }
 
 function formatDeadline(item) {
-  const rawDate =
-    item?.deadline_at ||
-    item?.hold_expires_at ||
-    item?.expires_at ||
-    item?.group?.deadline_at ||
-    null;
+  const rawDate = resolveDeadlineRaw(item);
   if (!rawDate) return '-';
   const dateObj = new Date(rawDate);
   if (Number.isNaN(dateObj.getTime())) return String(rawDate);
@@ -92,9 +125,9 @@ export default function AdminVerificationPage() {
     const q = searchQuery.trim().toLowerCase();
     const filtered = verifications.filter((item) => {
       if (!q) return true;
-      const orderCode = String(item.order_code || item.order?.code || item.id || '').toLowerCase();
+      const orderCode = String(resolveOrderCode(item)).toLowerCase();
       const userName = String(item.user?.name || item.customer_name || '').toLowerCase();
-      const groupName = String(item.group?.name || item.plan?.name || '').toLowerCase();
+      const groupName = String(resolveGroupLabel(item)).toLowerCase();
       return orderCode.includes(q) || userName.includes(q) || groupName.includes(q);
     });
 
@@ -163,9 +196,7 @@ export default function AdminVerificationPage() {
   function handleOpenApprove(item) {
     setForbiddenAlert('');
     setApproveError('');
-    const expected = Number(
-      item.amount_expected ?? item.expected_amount ?? item.amount ?? 0
-    );
+    const expected = resolveExpectedAmount(item);
     setApproveTarget(item);
     setAmountReceived(String(expected));
   }
@@ -331,9 +362,9 @@ export default function AdminVerificationPage() {
                   </tr>
                 ) : (
                   sortedQueue.map((item, idx) => {
-                    const expectedAmount = Number(
-                      item.amount_expected ?? item.expected_amount ?? item.amount ?? 0
-                    );
+                    const expectedAmount = resolveExpectedAmount(item);
+                    const declaredAmount = Number(item.amount_declared ?? 0);
+                    const groupLabel = resolveGroupLabel(item);
                     const isDuplicateHash = Boolean(item.is_duplicate_hash);
                     const statusVal = item.status || 'PENDING';
 
@@ -346,20 +377,27 @@ export default function AdminVerificationPage() {
 
                         <td className="px-3 py-3">
                           <p className="font-medium text-slate-900">
-                            {item.order_code || item.order?.code || `Order #${item.id}`}
+                            {resolveOrderCode(item)}
                           </p>
                           <p className="text-xs text-slate-600">
                             {item.user?.name || item.customer_name || '-'}
                           </p>
-                          {(item.group?.name || item.plan?.name) && (
+                          {groupLabel && (
                             <p className="text-xs text-slate-500">
-                              {item.group?.name || item.plan?.name}
+                              {groupLabel}
                             </p>
                           )}
                         </td>
 
-                        <td className="px-3 py-3 whitespace-nowrap font-medium text-slate-900">
-                          {formatRupiah(expectedAmount)}
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <p className="font-medium text-slate-900">
+                            {formatRupiah(expectedAmount)}
+                          </p>
+                          {declaredAmount > 0 && (
+                            <p className="text-xs text-slate-500">
+                              Diklaim: {formatRupiah(declaredAmount)}
+                            </p>
+                          )}
                         </td>
 
                         <td className="px-3 py-3">
@@ -419,7 +457,7 @@ export default function AdminVerificationPage() {
         onClose={handleClosePreview}
         title={
           previewItem
-            ? `Preview Bukti Transfer — ${previewItem.order_code || `Order #${previewItem.id}`}`
+            ? `Preview Bukti Transfer — ${resolveOrderCode(previewItem)}`
             : 'Preview Bukti Transfer'
         }
       >
@@ -481,12 +519,7 @@ export default function AdminVerificationPage() {
           <p className="text-xs text-slate-600">
             Nominal diharapkan:{' '}
             <span className="font-semibold text-slate-900">
-              {formatRupiah(
-                approveTarget?.amount_expected ??
-                  approveTarget?.expected_amount ??
-                  approveTarget?.amount ??
-                  0
-              )}
+              {formatRupiah(resolveExpectedAmount(approveTarget))}
             </span>
             . Jika nominal diterima lebih akan otomatis masuk saldo, atau jika kurang akan dicatat sebagai PAYMENT_CREDIT.
           </p>

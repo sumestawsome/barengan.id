@@ -128,16 +128,23 @@ class CatalogService
 
     public function getFaqs(?string $productSlug = null): Collection
     {
-        $query = Faq::query()
-            ->whereHas('product', fn ($productQuery) => $productQuery->where('publish_status', ProductStatus::PUBLISHED))
-            ->orderBy('sort_order')
-            ->orderBy('id');
+        $query = Faq::query();
 
         if (! empty($productSlug)) {
-            $query->whereHas('product', fn ($productQuery) => $productQuery->where('slug', $productSlug));
+            $query->whereHas('product', fn ($productQuery) => $productQuery
+                ->where('publish_status', ProductStatus::PUBLISHED)
+                ->where('slug', $productSlug));
+        } else {
+            $query->where(function ($scope) {
+                $scope->whereNull('product_id')
+                    ->orWhereHas('product', fn ($productQuery) => $productQuery->where('publish_status', ProductStatus::PUBLISHED));
+            })->orderByRaw('CASE WHEN product_id IS NULL THEN 0 ELSE 1 END ASC');
         }
 
-        return $query->get();
+        return $query
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
     }
 
     /**

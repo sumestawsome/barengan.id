@@ -4,7 +4,6 @@ import toast from 'react-hot-toast';
 import { Button, FormField, Input, PasswordInput } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
-import apiClient, { TOKEN_STORAGE_KEY } from '@/lib/apiClient';
 
 function resolveRegisterErrorMessage(err) {
   const status = err?.response?.status;
@@ -40,7 +39,7 @@ function resolveRegisterErrorMessage(err) {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const { refreshMe } = useAuth();
+  const { register } = useAuth();
   const returnUrl = useGuestCheckoutStore((s) => s.returnUrl);
 
   const [name, setName] = useState('');
@@ -66,6 +65,7 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMessage('');
 
     if (password !== passwordConfirmation) {
@@ -76,21 +76,15 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
-      const response = await apiClient.post('/auth/register', {
-        name,
-        email,
+      const normalizedPhone = whatsapp.trim();
+      const userData = await register({
+        name: name.trim(),
+        email: email.trim(),
         password,
-        phone: whatsapp,
+        ...(normalizedPhone ? { phone: normalizedPhone } : {}),
       });
 
-      const payload = response.data?.data || {};
-      const token = payload.token || response.data?.token;
-      if (token) {
-        localStorage.setItem(TOKEN_STORAGE_KEY, token);
-      }
-
-      const refreshedUser = await refreshMe();
-      handleRedirectAfterAuth(refreshedUser ?? payload.user ?? null);
+      handleRedirectAfterAuth(userData ?? null);
     } catch (err) {
       const msg = resolveRegisterErrorMessage(err);
       setErrorMessage(msg);

@@ -37,7 +37,14 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem(TOKEN_STORAGE_KEY);
       window.dispatchEvent(new CustomEvent('barengan:unauthorized'));
-      if (window.location.pathname !== '/login') {
+      const isAuthBootstrap = String(error.config?.url || '').includes('/auth/me');
+      const pathname = window.location.pathname;
+      const isPublicPath =
+        pathname === '/' ||
+        ['/catalog', '/products', '/faq', '/login', '/register', '/dev/ui'].some((prefix) =>
+          pathname.startsWith(prefix)
+        );
+      if (!isAuthBootstrap && !isPublicPath && pathname !== '/login') {
         window.location.assign('/login');
       }
     }

@@ -14,7 +14,7 @@ import {
 import toast from 'react-hot-toast';
 import { Accordion, Alert, Button, Card, CardBody, ProductCard, Skeleton } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
-import { PageContainer, SectionHeader } from '@/components/layout';
+import { PageContainer, PageHeader, SectionHeader } from '@/components/layout';
 import apiClient from '@/lib/apiClient';
 
 const VALUE_PROPOSITIONS = [
@@ -120,9 +120,10 @@ function resolveHomeErrorMessage(err) {
 export default function HomePage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const isFaqRoute = location.pathname === '/faq';
 
   const [featuredProducts, setFeaturedProducts] = useState([]);
-  const [isFeaturedLoading, setIsFeaturedLoading] = useState(true);
+  const [isFeaturedLoading, setIsFeaturedLoading] = useState(!isFaqRoute);
   const [featuredError, setFeaturedError] = useState('');
 
   const [faqItems, setFaqItems] = useState(GENERAL_FAQ_FALLBACK);
@@ -175,13 +176,12 @@ export default function HomePage() {
         const res = await apiClient.get('/public/faqs');
         const list = res?.data?.data || res?.data || [];
         if (isMounted && Array.isArray(list) && list.length > 0) {
-          setFaqItems(
-            list.slice(0, 6).map((item, idx) => ({
-              id: item?.id ?? `api-faq-${idx}`,
-              title: item?.question || 'Pertanyaan Umum',
-              content: item?.answer || '-',
-            }))
-          );
+          const mapped = list.map((item, idx) => ({
+            id: item?.id ?? `api-faq-${idx}`,
+            title: item?.question || 'Pertanyaan Umum',
+            content: item?.answer || '-',
+          }));
+          setFaqItems(isFaqRoute ? mapped : mapped.slice(0, 6));
         }
       } catch {
         // Pertahankan FAQ panduan umum bawaan bila endpoint belum tersedia
@@ -190,12 +190,14 @@ export default function HomePage() {
       }
     }
 
-    fetchLandingData();
+    if (!isFaqRoute) {
+      fetchLandingData();
+    }
     fetchFaqs();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isFaqRoute]);
 
   const scrollToHowItWorks = () => {
     const targetEl = document.getElementById('cara-kerja');
@@ -204,6 +206,44 @@ export default function HomePage() {
     }
     navigate('/#cara-kerja', { replace: true });
   };
+
+  if (isFaqRoute) {
+    return (
+      <PageContainer className="space-y-8 py-6 sm:space-y-10 sm:py-10">
+        <DynamicSeo
+          title="Pertanyaan yang Sering Diajukan (FAQ) — Barengan.id"
+          description="Jawaban lengkap mengenai cara bergabung grup patungan, verifikasi pembayaran, refund dompet, dan penggunaan Credential Vault di Barengan.id."
+          canonicalPath="/faq"
+        />
+
+        <PageHeader
+          eyebrow="Tanya Jawab Barengan.id"
+          title="Pertanyaan yang Sering Diajukan (FAQ)"
+          subtitle="Panduan seputar aturan grup patungan, metode INVITE vs SHARED_LOGIN, verifikasi pembayaran, dan saldo dompet."
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate('/catalog')}
+              rightIcon={<ArrowRight className="h-4 w-4" />}
+            >
+              Jelajahi Katalog
+            </Button>
+          }
+        />
+
+        {isFaqLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-14 w-full rounded-xl" />
+            <Skeleton className="h-14 w-full rounded-xl" />
+            <Skeleton className="h-14 w-full rounded-xl" />
+          </div>
+        ) : (
+          <Accordion items={faqItems} defaultOpenIds={[faqItems[0]?.id]} />
+        )}
+      </PageContainer>
+    );
+  }
 
   return (
     <PageContainer className="space-y-12 py-6 sm:space-y-16 sm:py-10 lg:space-y-20">

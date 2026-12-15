@@ -39,7 +39,7 @@ function isNavItemActive(itemKey, location) {
  * Header navigasi publik dan customer bergaya Clean Flat & Trust-Blue (#023E8A).
  */
 export default function Navbar() {
-  const { isAuthenticated, user, logout } = useAuth();
+  const { isAuthenticated, isLoading, user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -110,7 +110,12 @@ export default function Navbar() {
 
         {/* Auth Actions */}
         <div className="hidden lg:flex items-center gap-2.5 shrink-0">
-          {isAuthenticated ? (
+          {isLoading ? (
+            <div
+              className="h-9 w-40 rounded-lg bg-slate-100 animate-pulse"
+              aria-hidden="true"
+            />
+          ) : isAuthenticated ? (
             <>
               <Link
                 to="/wallet"
@@ -204,7 +209,12 @@ export default function Navbar() {
             </Link>
           ) : null}
           <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
-            {isAuthenticated ? (
+            {isLoading ? (
+              <div
+                className="h-9 w-full rounded-lg bg-slate-100 animate-pulse"
+                aria-hidden="true"
+              />
+            ) : isAuthenticated ? (
               <>
                 <Badge variant="primary" className="tabular-nums">
                   Saldo: Rp {Number(user?.balance || 0).toLocaleString('id-ID')}

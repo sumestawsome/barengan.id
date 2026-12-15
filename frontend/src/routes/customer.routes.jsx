@@ -20,6 +20,7 @@ export const customerRoutes = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'catalog', element: <CatalogPage /> },
+      { path: 'faq', element: <HomePage /> },
       { path: 'products/:slug', element: <ProductDetailPage /> },
       {
         path: 'checkout',

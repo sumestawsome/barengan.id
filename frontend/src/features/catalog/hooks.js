@@ -6,7 +6,12 @@ export function useProductDetail(slug) {
     queryKey: ['product', slug],
     queryFn: () => fetchProductBySlug(slug),
     enabled: Boolean(slug),
-    refetchInterval: 15000,
+    retry: (failureCount, err) => {
+      const status = err?.response?.status;
+      if ([401, 403, 404, 422, 429].includes(status)) return false;
+      return failureCount < 1;
+    },
+    refetchInterval: (query) => (query.state.status === 'error' ? false : 15000),
   });
 }
 

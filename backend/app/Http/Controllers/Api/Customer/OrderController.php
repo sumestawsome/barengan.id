@@ -42,8 +42,13 @@ class OrderController extends Controller
             }
         }
 
+        $paidStatuses = [
+            OrderStatus::PAID->value,
+            OrderStatus::ACTIVE->value,
+            OrderStatus::COMPLETED->value,
+        ];
         $paidCount = Order::where('group_id', $group->id)
-            ->whereIn('status', [OrderStatus::PAID->value, OrderStatus::ACTIVE->value])
+            ->whereIn('status', $paidStatuses)
             ->count();
         $lockedCount = $this->slotCounter->countUsedSlots($group->id);
         $remainingSlots = $this->slotCounter->remainingSlots($group);
@@ -102,11 +107,34 @@ class OrderController extends Controller
         }
 
         $orders = $query->paginate(12);
+        $items = $orders->items();
+        $groupIds = collect($items)->pluck('group_id')->filter()->unique()->values()->all();
+        if (! empty($groupIds)) {
+            $paidCountsByGroup = Order::query()
+                ->selectRaw('group_id, COUNT(*) as aggregate_count')
+                ->whereIn('group_id', $groupIds)
+                ->whereIn('status', [
+                    OrderStatus::PAID->value,
+                    OrderStatus::ACTIVE->value,
+                    OrderStatus::COMPLETED->value,
+                ])
+                ->groupBy('group_id')
+                ->pluck('aggregate_count', 'group_id');
+
+            foreach ($items as $orderItem) {
+                if ($orderItem->group) {
+                    $orderItem->group->setAttribute(
+                        'paid_count',
+                        (int) ($paidCountsByGroup[$orderItem->group_id] ?? 0)
+                    );
+                }
+            }
+        }
 
         return response()->json([
             'status' => 'success',
             'message' => 'Daftar pesanan berhasil dimuat.',
-            'data' => $orders->items(),
+            'data' => $items,
             'meta' => [
                 'current_page' => $orders->currentPage(),
                 'last_page' => $orders->lastPage(),
@@ -126,6 +154,10 @@ class OrderController extends Controller
             ->where('user_id', $request->user()->id)
             ->findOrFail($id);
 
+        if ($order->group) {
+            $this->attachGroupProgressMeta($order->group, true);
+        }
+
         return response()->json([
             'status' => 'success',
             'message' => 'Detail pesanan berhasil dimuat.',
@@ -133,6 +165,68 @@ class OrderController extends Controller
             'meta' => null,
             'server_time' => now()->utc()->toIso8601ZuluString(),
         ]);
+    }
+
+    /**
+     * Lengkapi metadata progres slot grup (dan anggota anonim) tanpa mengekspos PII.
+     */
+    protected function attachGroupProgressMeta(Group $group, bool $includeMembers = false): void
+    {
+        $paidStatuses = [
+            OrderStatus::PAID->value,
+            OrderStatus::ACTIVE->value,
+            OrderStatus::COMPLETED->value,
+        ];
+
+        $confirmedOrders = Order::with('user:id,name')
+            ->where('group_id', $group->id)
+            ->whereIn('status', $paidStatuses)
+            ->orderBy('paid_at')
+            ->orderBy('id')
+            ->get(['id', 'user_id', 'status', 'paid_at']);
+
+        $paidCount = $confirmedOrders->count();
+        $lockedCount = $this->slotCounter->countUsedSlots($group->id);
+        $remainingSlots = $this->slotCounter->remainingSlots($group);
+
+        $group->setAttribute('paid_count', $paidCount);
+        $group->setAttribute('locked_count', $lockedCount);
+        $group->setAttribute('remaining_slots', $remainingSlots);
+
+        if ($includeMembers) {
+            $members = $confirmedOrders->values()->map(function (Order $memberOrder, int $idx) {
+                $rawName = trim((string) ($memberOrder->user?->name ?? ''));
+                return [
+                    'id' => $memberOrder->id,
+                    'masked_name' => $this->maskMemberName($rawName, $idx),
+                    'status' => $memberOrder->status->value,
+                ];
+            })->all();
+
+            $group->setAttribute('members', $members);
+        }
+    }
+
+    /**
+     * Samarkan nama peserta grup menjadi inisial bertanda bintang demi privasi.
+     */
+    protected function maskMemberName(string $rawName, int $index): string
+    {
+        if ($rawName === '') {
+            return 'Anggota #' . ($index + 1);
+        }
+
+        $parts = preg_split('/\s+/', $rawName) ?: [];
+        $masked = array_map(function (string $part): string {
+            $len = mb_strlen($part);
+            if ($len <= 1) {
+                return $part . '*';
+            }
+
+            return mb_substr($part, 0, 1) . str_repeat('*', min(3, $len - 1));
+        }, $parts);
+
+        return implode(' ', $masked);
     }
 
     /**

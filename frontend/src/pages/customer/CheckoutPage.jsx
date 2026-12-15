@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { CheckCircle2, ShieldAlert, Wallet } from 'lucide-react';
 import {
@@ -20,6 +20,7 @@ import {
 } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
+import { useAuth } from '@/context/AuthContext';
 import { useProductDetail } from '@/features/catalog/hooks';
 import { useGuestCheckoutStore } from '@/store/useGuestCheckoutStore';
 import apiClient from '@/lib/apiClient';
@@ -66,15 +67,16 @@ function resolveCheckoutErrorMessage(err) {
   );
 }
 
-async function fetchCurrentUser() {
-  const response = await apiClient.get('/auth/me');
-  return response?.data?.data ?? response?.data ?? null;
-}
-
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
+  const { user: currentUser, isLoading: isUserLoading, refreshMe } = useAuth();
+  const isUserError = !isUserLoading && !currentUser;
+
+  useEffect(() => {
+    refreshMe();
+  }, [refreshMe]);
 
   const intentMode = useGuestCheckoutStore((s) => s.intentMode);
   const storedSlug = useGuestCheckoutStore((s) => s.productSlug);
@@ -98,16 +100,6 @@ export default function CheckoutPage() {
     error: productError,
     refetch: refetchProduct,
   } = useProductDetail(productSlug);
-
-  const {
-    data: currentUser,
-    isLoading: isUserLoading,
-    isError: isUserError,
-  } = useQuery({
-    queryKey: ['auth', 'me'],
-    queryFn: fetchCurrentUser,
-    retry: false,
-  });
 
   const plans = useMemo(() => {
     const list = Array.isArray(product?.plans) ? product.plans : [];
@@ -160,7 +152,8 @@ export default function CheckoutPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['product', productSlug] }),
         queryClient.invalidateQueries({ queryKey: ['orders'] }),
-        queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),
+        queryClient.invalidateQueries({ queryKey: ['wallet'] }),
+        refreshMe(),
       ]);
 
       const orderId =
