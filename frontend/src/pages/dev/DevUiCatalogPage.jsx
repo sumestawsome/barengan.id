@@ -18,6 +18,7 @@ import AiProductGeneratorPanel from '@/components/ai/AiProductGeneratorPanel';
 import DynamicSeo from '@/components/common/DynamicSeo';
 import { PageContainer, SectionHeader } from '@/components/layout';
 import {
+  Accordion,
   Alert,
   Badge,
   Button,
@@ -39,6 +40,8 @@ import {
   Modal,
   Pagination,
   PasswordInput,
+  ProductCard,
+  ProductImage,
   ProgressBar,
   Select,
   Skeleton,
@@ -537,9 +540,62 @@ export default function DevUiCatalogPage() {
           </div>
         </section>
 
-        {/* 6. AI STUB */}
-        <section id="layout-ai" className="scroll-mt-24 space-y-4">
-          <Heading as="h3">6. Komponen Stub AI Modul 2 (Untuk Form Produk FE-2)</Heading>
+        {/* 6. REFINED PATTERNS: PRODUCT CARD, PRODUCT IMAGE, ACCORDION & AI STUB */}
+        <section id="layout-ai" className="scroll-mt-24 space-y-6">
+          <Heading as="h3">6. Kartu Produk, Accordion FAQ &amp; Stub AI</Heading>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card>
+              <CardHeader>
+                <Heading as="h4">ProductCard &amp; ProductImage Fallback</Heading>
+              </CardHeader>
+              <CardBody className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <ProductCard
+                  product={{
+                    id: 101,
+                    slug: 'spotify-family-demo',
+                    name: 'Spotify Family',
+                    category: { name: 'Musik' },
+                    description: 'Nikmati musik bebas iklan dengan kuota patungan terverifikasi.',
+                    plans: [
+                      { id: 1, name: '1 Bulan', price_per_slot: 24000, duration_days: 30, access_type: 'INVITE', is_active: true },
+                    ],
+                    open_groups_count: 2,
+                  }}
+                />
+                <div className="space-y-2">
+                  <ProductImage name="YouTube Premium" categoryName="Streaming" />
+                  <Text variant="caption">
+                    Aspect-locked 16:10 + fallback inisial Clean Flat ketika thumbnail kosong atau gagal dimuat.
+                  </Text>
+                </div>
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <Heading as="h4">Accordion FAQ Aksesibel</Heading>
+              </CardHeader>
+              <CardBody>
+                <Accordion
+                  defaultOpenIds={['faq-1']}
+                  items={[
+                    {
+                      id: 'faq-1',
+                      title: 'Bagaimana cara kerja escrow dompet Barengan.id?',
+                      content: 'Pembayaran ditahan sementara dan jika grup dibatalkan sebelum aktif, saldo kembali 100% ke Dompet Saya secara otomatis.',
+                    },
+                    {
+                      id: 'faq-2',
+                      title: 'Apa perbedaan INVITE dan SHARED_LOGIN?',
+                      content: 'INVITE mengirim undangan ke email pribadimu, sedangkan SHARED_LOGIN menyediakan kredensial aman melalui Vault terenkripsi.',
+                    },
+                  ]}
+                />
+              </CardBody>
+            </Card>
+          </div>
+
           <AiProductGeneratorPanel onApplyDraft={() => toast('Stub AI dipanggil.')} />
         </section>
       </PageContainer>

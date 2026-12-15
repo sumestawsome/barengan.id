@@ -37,7 +37,7 @@ function NotFoundPage() {
  */
 export default function AppRoutes() {
   return useRoutes([
-    { path: '/dev/ui', element: <DevUiCatalogPage /> },
+    ...(import.meta.env.DEV ? [{ path: '/dev/ui', element: <DevUiCatalogPage /> }] : []),
     ...customerRoutes,
     ...adminRoutes,
     { path: '*', element: <NotFoundPage /> },

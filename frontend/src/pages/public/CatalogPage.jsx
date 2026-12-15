@@ -1,77 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { RotateCcw } from 'lucide-react';
 import {
   Alert,
-  Badge,
   Button,
   Card,
+  CardBody,
+  EmptyState,
   FormField,
   Input,
   Pagination,
+  ProductCard,
   Select,
+  Skeleton,
 } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
-import PageContainer from '@/components/layout/PageContainer';
+import { PageContainer, PageHeader } from '@/components/layout';
 import apiClient from '@/lib/apiClient';
 import { useCatalogFilterStore } from '@/store/useCatalogFilterStore';
 
-const DEFAULT_CATEGORIES = [
-  { slug: '', name: 'Semua Kategori' },
-  { slug: 'desain', name: 'Desain' },
-  { slug: 'hiburan', name: 'Hiburan' },
-  { slug: 'produktivitas', name: 'Produktivitas' },
-  { slug: 'musik', name: 'Musik' },
-  { slug: 'ai-tools', name: 'AI Tools' },
-];
+const DEFAULT_CATEGORIES = [{ slug: '', name: 'Semua Kategori' }];
 
 const ACCESS_TYPE_OPTIONS = [
   { value: '', label: 'Semua Tipe Akses' },
-  { value: 'INVITE', label: 'INVITE (Undangan Email/Akun)' },
-  { value: 'SHARED_LOGIN', label: 'SHARED_LOGIN (Akun Bersama)' },
-];
-
-const FALLBACK_PRODUCTS = [
-  {
-    id: 1,
-    slug: 'canva-pro-team',
-    name: 'Canva Pro Team',
-    category_slug: 'desain',
-    category_name: 'Desain',
-    access_type: 'INVITE',
-    starting_price: 15000,
-    duration_days: 30,
-  },
-  {
-    id: 2,
-    slug: 'netflix-premium-4k',
-    name: 'Netflix Premium UHD',
-    category_slug: 'hiburan',
-    category_name: 'Hiburan',
-    access_type: 'SHARED_LOGIN',
-    starting_price: 28000,
-    duration_days: 30,
-  },
-  {
-    id: 3,
-    slug: 'spotify-family-plan',
-    name: 'Spotify Premium Family',
-    category_slug: 'musik',
-    category_name: 'Musik',
-    access_type: 'INVITE',
-    starting_price: 18000,
-    duration_days: 30,
-  },
-  {
-    id: 4,
-    slug: 'capcut-pro',
-    name: 'CapCut Pro',
-    category_slug: 'produktivitas',
-    category_name: 'Produktivitas',
-    access_type: 'SHARED_LOGIN',
-    starting_price: 16000,
-    duration_days: 30,
-  },
+  { value: 'INVITE', label: 'Invite Email (INVITE)' },
+  { value: 'SHARED_LOGIN', label: 'Shared Login (SHARED_LOGIN)' },
 ];
 
 function resolveCatalogErrorMessage(err) {
@@ -88,22 +41,18 @@ function resolveCatalogErrorMessage(err) {
   if (status === 409) {
     return (
       data?.message ||
-      'Terjadi konflik data katalog. Silakan muat ulang halaman.'
+      'Terjadi konflik pemuatan katalog. Silakan muat ulang halaman.'
     );
   }
 
   if (status === 403) {
     return (
       data?.message ||
-      'Anda tidak memiliki izin untuk mengakses katalog ini.'
+      'Anda tidak memiliki izin untuk mengakses data katalog produk.'
     );
   }
 
-  return (
-    data?.message ||
-    err?.message ||
-    'Gagal memuat data katalog dari server.'
-  );
+  return data?.message || err?.message || 'Gagal memuat katalog produk.';
 }
 
 export default function CatalogPage() {
@@ -122,9 +71,9 @@ export default function CatalogPage() {
   const [searchDraft, setSearchDraft] = useState(search);
   const [prevSearch, setPrevSearch] = useState(search);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
-  const [products, setProducts] = useState(FALLBACK_PRODUCTS);
+  const [products, setProducts] = useState([]);
   const [totalPages, setTotalPages] = useState(1);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
 
   if (prevSearch !== search) {
@@ -200,19 +149,11 @@ export default function CatalogPage() {
         if (isMounted) {
           const msg = resolveCatalogErrorMessage(err);
           const status = err?.response?.status;
+          setCatalogError(msg);
           if (status === 409 || status === 422 || status === 403) {
-            setCatalogError(msg);
             toast.error(msg);
           }
-
-          const filtered = FALLBACK_PRODUCTS.filter((item) => {
-            const matchSearch =
-              !search || item.name.toLowerCase().includes(search.toLowerCase());
-            const matchCat = !categorySlug || item.category_slug === categorySlug;
-            const matchAccess = !accessType || item.access_type === accessType;
-            return matchSearch && matchCat && matchAccess;
-          });
-          setProducts(filtered);
+          setProducts([]);
           setTotalPages(1);
         }
       } finally {
@@ -233,21 +174,27 @@ export default function CatalogPage() {
   };
 
   return (
-    <PageContainer className="space-y-6 py-6">
+    <PageContainer className="space-y-6 py-6 sm:py-8">
       <DynamicSeo
         title="Katalog Paket Patungan — Barengan.id"
         description="Cari dan filter paket langganan digital berdasarkan kategori dan tipe akses INVITE atau SHARED_LOGIN."
       />
 
-      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Katalog Langganan</h1>
-          <p className="text-sm text-slate-600">
-            Pilih produk dan saring berdasarkan kategori maupun metode akses akun.
-          </p>
-        </div>
-        <Button onClick={handleReset}>Reset Filter</Button>
-      </div>
+      <PageHeader
+        eyebrow="Katalog Produk"
+        title="Katalog Langganan"
+        subtitle="Pilih produk dan saring berdasarkan kategori maupun metode akses akun."
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleReset}
+            leftIcon={<RotateCcw className="h-4 w-4" />}
+          >
+            Reset Filter
+          </Button>
+        }
+      />
 
       {catalogError ? (
         <Alert variant="danger" title="Kendala Memuat Katalog">
@@ -256,88 +203,84 @@ export default function CatalogPage() {
       ) : null}
 
       {/* Filter & Pencarian */}
-      <Card className="border border-slate-200 p-4 shadow-none">
-        <div className="grid gap-4 md:grid-cols-3">
-          <FormField label="Cari Layanan" htmlFor="catalog-search">
-            <Input
-              id="catalog-search"
-              type="text"
-              value={searchDraft}
-              onChange={(e) => setSearchDraft(e.target.value)}
-              placeholder="Ketik nama aplikasi..."
-            />
-          </FormField>
+      <Card>
+        <CardBody className="p-4 sm:p-5">
+          <div className="grid gap-4 md:grid-cols-3">
+            <FormField label="Cari Layanan" htmlFor="catalog-search">
+              <Input
+                id="catalog-search"
+                type="text"
+                value={searchDraft}
+                onChange={(e) => setSearchDraft(e.target.value)}
+                placeholder="Ketik nama aplikasi..."
+              />
+            </FormField>
 
-          <FormField label="Kategori" htmlFor="catalog-category">
-            <Select
-              id="catalog-category"
-              value={categorySlug}
-              options={categoryOptions}
-              onChange={(e) => setCategorySlug(e.target.value)}
-            />
-          </FormField>
+            <FormField label="Kategori" htmlFor="catalog-category">
+              <Select
+                id="catalog-category"
+                value={categorySlug}
+                options={categoryOptions}
+                onChange={(e) => setCategorySlug(e.target.value)}
+              />
+            </FormField>
 
-          <FormField label="Tipe Akses" htmlFor="catalog-access-type">
-            <Select
-              id="catalog-access-type"
-              value={accessType}
-              options={ACCESS_TYPE_OPTIONS}
-              onChange={(e) => setAccessType(e.target.value)}
-            />
-          </FormField>
-        </div>
+            <FormField label="Tipe Akses" htmlFor="catalog-access-type">
+              <Select
+                id="catalog-access-type"
+                value={accessType}
+                options={ACCESS_TYPE_OPTIONS}
+                onChange={(e) => setAccessType(e.target.value)}
+              />
+            </FormField>
+          </div>
+        </CardBody>
       </Card>
 
       {/* Grid Produk */}
       {isLoading ? (
-        <Card className="border border-slate-200 p-8 text-center text-sm text-slate-600 shadow-none">
-          Memuat katalog produk...
-        </Card>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((idx) => (
+            <Card key={idx}>
+              <CardBody className="space-y-3 p-5">
+                <Skeleton className="aspect-[16/10] w-full rounded-xl" />
+                <Skeleton className="h-5 w-1/2" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-10 w-full rounded-lg" />
+              </CardBody>
+            </Card>
+          ))}
+        </div>
       ) : products.length === 0 ? (
-        <Card className="border border-slate-200 p-8 text-center shadow-none">
-          <p className="text-sm font-medium text-slate-700">
-            Tidak ada produk yang cocok dengan filter saat ini.
-          </p>
-          <div className="mt-4">
-            <Button onClick={handleReset}>Tampilkan Semua Produk</Button>
-          </div>
-        </Card>
+        <EmptyState
+          title="Tidak ada produk yang cocok"
+          description="Tidak ada produk yang cocok dengan filter saat ini. Coba ubah kata kunci atau reset filter."
+          action={
+            <Button type="button" onClick={handleReset}>
+              Tampilkan Semua Produk
+            </Button>
+          }
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {products.map((product, idx) => (
-            <Card
+            <ProductCard
               key={product?.id ?? product?.slug ?? `product-${idx}`}
-              className="flex flex-col justify-between border border-slate-200 p-4 shadow-none sm:p-5"
-            >
-              <div className="min-w-0 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Badge>{product.access_type}</Badge>
-                  <span className="text-xs text-slate-500">{product.category_name}</span>
-                </div>
-                <h3 className="break-words text-lg font-semibold text-slate-900">
-                  {product.name}
-                </h3>
-                <p className="text-sm text-slate-600">
-                  Mulai Rp {Number(product.starting_price || 0).toLocaleString('id-ID')} /{' '}
-                  {product.duration_days || 30} hari
-                </p>
-              </div>
-              <div className="mt-4">
-                <Link to={`/products/${product.slug}`}>
-                  <Button className="w-full">Lihat Detail &amp; Grup</Button>
-                </Link>
-              </div>
-            </Card>
+              product={product}
+              ctaLabel="Lihat Detail & Grup"
+            />
           ))}
         </div>
       )}
 
       {/* Paginasi */}
-      <Pagination
-        currentPage={page}
-        totalPages={totalPages}
-        onPageChange={(nextPage) => setPage(nextPage)}
-      />
+      {totalPages > 1 ? (
+        <Pagination
+          currentPage={page}
+          totalPages={totalPages}
+          onPageChange={(nextPage) => setPage(nextPage)}
+        />
+      ) : null}
     </PageContainer>
   );
 }

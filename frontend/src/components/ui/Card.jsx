@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 export function Card({ children, className = '', ...props }) {
   return (
     <div
-      className={cn('bg-white border border-slate-200 rounded-xl shadow-none', className)}
+      className={cn('min-w-0 bg-white border border-slate-200 rounded-xl shadow-none', className)}
       {...props}
     >
       {children}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Plus, ShieldAlert, Wallet } from 'lucide-react';
+import { Plus, Wallet } from 'lucide-react';
 import {
   Alert,
   Badge,
@@ -20,6 +20,7 @@ import {
 } from '@/components/ui';
 import DynamicSeo from '@/components/common/DynamicSeo';
 import PageContainer from '@/components/layout/PageContainer';
+import PageHeader from '@/components/layout/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import apiClient from '@/lib/apiClient';
 
@@ -332,45 +333,36 @@ export default function WalletPage() {
     <PageContainer className="space-y-6 py-6">
       <DynamicSeo title="Dompet & Mutasi Saldo — Barengan.id" noindex />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Heading as="h1" className="text-2xl font-bold text-slate-900">
-            Dompet Saya
-          </Heading>
-          <Text className="text-sm text-slate-600">
-            Kelola saldo kredit patungan, ajukan top-up, dan pantau mutasi ledger.
-          </Text>
-        </div>
-
-        <Button
-          type="button"
-          onClick={() => {
-            setFormError('');
-            setIsTopupOpen((prev) => !prev);
-          }}
-        >
-          <Plus className="mr-1.5 h-4 w-4" />
-          {isTopupOpen ? 'Tutup Form Top-Up' : 'Top-Up Saldo'}
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow="Kredit & Mutasi"
+        title="Dompet Saya"
+        subtitle="Kelola saldo kredit patungan, ajukan top-up, dan pantau mutasi ledger."
+        actions={
+          <Button
+            type="button"
+            leftIcon={<Plus className="h-4 w-4" />}
+            onClick={() => {
+              setFormError('');
+              setIsTopupOpen((prev) => !prev);
+            }}
+          >
+            {isTopupOpen ? 'Tutup Form Top-Up' : 'Top-Up Saldo'}
+          </Button>
+        }
+      />
 
       <Alert variant="info" title="Kebijakan Saldo Dompet">
-        <div className="flex items-start gap-2 text-xs">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            Saldo hanya untuk kredit belanja di Barengan.id (tanpa withdraw). Minimal
-            top-up {formatRupiah(MIN_TOPUP_AMOUNT)}. Dana refund dari transaksi yang
-            memenuhi syarat juga dikreditkan ke saldo dompet ini.
-          </span>
-        </div>
+        Saldo hanya untuk kredit belanja di Barengan.id (tanpa withdraw). Minimal
+        top-up {formatRupiah(MIN_TOPUP_AMOUNT)}. Dana refund dari transaksi yang
+        memenuhi syarat juga dikreditkan ke saldo dompet ini.
       </Alert>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
-          label="Saldo Dompet Saat Ini"
+          title="Saldo Dompet Saat Ini"
           value={formatRupiah(balance)}
           icon={<Wallet className="h-5 w-5 text-[#023E8A]" />}
-          helperText="Dapat digunakan saat checkout atau ganti metode pembayaran"
+          subtitle="Dapat digunakan saat checkout atau ganti metode pembayaran"
         />
       </div>
 

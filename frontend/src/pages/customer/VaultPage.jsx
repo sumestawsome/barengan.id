@@ -2,14 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   ArrowLeft,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
   MailCheck,
-  ShieldAlert,
 } from 'lucide-react';
 import {
   Alert,
@@ -250,13 +248,8 @@ export default function VaultPage() {
       </div>
 
       <Alert variant="info" title="Keamanan Kredensial Tanpa Cache">
-        <div className="flex items-start gap-2 text-xs">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            Kredensial didekripsi dari server secara langsung dan dibersihkan otomatis saat
-            Vault ditutup, pesanan diganti, atau halaman ditinggalkan (tanpa localStorage/Zustand).
-          </span>
-        </div>
+        Kredensial didekripsi dari server secara langsung dan dibersihkan otomatis saat
+        Vault ditutup, pesanan diganti, atau halaman ditinggalkan (tanpa localStorage/Zustand).
       </Alert>
 
       <Card className="border border-slate-200 shadow-none">
@@ -389,13 +382,8 @@ export default function VaultPage() {
               </div>
 
               <Alert variant="danger" title="Larangan Mengubah Password">
-                <div className="flex items-start gap-2 text-xs">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>
-                    Dilarang mengubah password atau informasi keamanan akun bersama (SHARED_LOGIN).
-                    Gunakan hanya profil yang telah ditetapkan untukmu.
-                  </span>
-                </div>
+                Dilarang mengubah password atau informasi keamanan akun bersama (SHARED_LOGIN).
+                Gunakan hanya profil yang telah ditetapkan untukmu.
               </Alert>
             </div>
           )}
