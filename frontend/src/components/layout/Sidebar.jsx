@@ -98,8 +98,8 @@ export default function Sidebar({ isOpen = false, onClose }) {
         })}
       </nav>
 
-      <div className="p-4 border-t border-slate-200 text-xs text-slate-400">
-        Sumestawsome • UAS MVP v0.1
+      <div className="p-4 border-t border-slate-200 text-xs text-slate-500">
+        Barengan.id • Proyek Akademik UAS
       </div>
     </div>
   );

@@ -40,7 +40,7 @@ export default function Button({
       type={type}
       disabled={isDisabled}
       className={cn(
-        'inline-flex items-center justify-center rounded-lg font-semibold font-sans shadow-none transition-colors duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#023E8A]/25 disabled:opacity-50 disabled:cursor-not-allowed',
+        'inline-flex items-center justify-center rounded-lg font-semibold font-sans shadow-none transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#023E8A]/30 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed',
         VARIANT_CLASSES[variant] || VARIANT_CLASSES.primary,
         SIZE_CLASSES[size] || SIZE_CLASSES.md,
         fullWidth && 'w-full',
@@ -51,10 +51,12 @@ export default function Button({
       {isLoading ? (
         <Loader2 className="w-4 h-4 animate-spin shrink-0" />
       ) : leftIcon ? (
-        <span className="inline-flex shrink-0">{leftIcon}</span>
+        <span className="inline-flex items-center shrink-0">{leftIcon}</span>
       ) : null}
-      <span>{children}</span>
-      {!isLoading && rightIcon ? <span className="inline-flex shrink-0">{rightIcon}</span> : null}
+      <span className="inline-flex items-center justify-center gap-1.5 min-w-0">{children}</span>
+      {!isLoading && rightIcon ? (
+        <span className="inline-flex items-center shrink-0">{rightIcon}</span>
+      ) : null}
     </button>
   );
 }

@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card, { CardBody } from '@/components/ui/Card';
@@ -370,16 +370,16 @@ export default function AdminPlansPage() {
                           <Badge variant="default">{plan.access_type}</Badge>
                         </td>
                         <td className="px-3 py-2.5">
-                          <Button
+                          <button
                             type="button"
-                            variant={active ? 'secondary' : 'ghost'}
-                            className="shadow-none"
                             onClick={() => handleToggleActive(plan)}
+                            title={active ? 'Klik untuk nonaktifkan paket' : 'Klik untuk aktifkan paket'}
+                            className="inline-flex cursor-pointer items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#023E8A]/40"
                           >
                             <Badge variant={active ? 'success' : 'default'}>
                               {active ? 'Aktif' : 'Nonaktif'}
                             </Badge>
-                          </Button>
+                          </button>
                         </td>
                         <td className="px-3 py-2.5 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-2">
